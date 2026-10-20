@@ -1,0 +1,20 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+venv/
+.venv/
+
+# Java build output
+target/
+
+# Logs and uploads
+*.log
+uploads/
+
+# Local database and IDE files
+.idea/
+httpRequests/
