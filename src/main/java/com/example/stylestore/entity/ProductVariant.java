@@ -35,6 +35,10 @@ public class ProductVariant {
     @Column(nullable = false)
     private Integer stockQuantity = 0;
 
+    @Version
+    @Column(nullable = false)
+    private Long version = 0L;
+
     public ProductVariant() {
     }
 

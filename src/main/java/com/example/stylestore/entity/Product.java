@@ -11,7 +11,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "products")
+@Table(
+        name = "products",
+        indexes = {
+                @Index(name = "idx_products_category_id", columnList = "category_id"),
+                @Index(name = "idx_products_created_at", columnList = "created_at")
+        }
+)
 public class Product {
 
     @Id
@@ -21,6 +27,9 @@ public class Product {
     @NotBlank(message = "Product name is required")
     @Column(nullable = false)
     private String name;
+
+    @Column(length = 80)
+    private String brand;
 
     @Column(columnDefinition = "TEXT")
     private String description;
@@ -36,6 +45,11 @@ public class Product {
     @JoinColumn(name = "category_id")
     @JsonIgnoreProperties("products")
     private Category category;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "seller_id")
+    @JsonIgnoreProperties("products")
+    private Seller seller;
 
     @Column(nullable = false)
     private boolean active = true;
@@ -89,6 +103,14 @@ public class Product {
         this.name = name;
     }
 
+    public String getBrand() {
+        return brand;
+    }
+
+    public void setBrand(String brand) {
+        this.brand = brand;
+    }
+
     public String getDescription() {
         return description;
     }
@@ -127,6 +149,14 @@ public class Product {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public Seller getSeller() {
+        return seller;
+    }
+
+    public void setSeller(Seller seller) {
+        this.seller = seller;
     }
 
     public List<ProductVariant> getVariants() {

@@ -23,6 +23,12 @@ public class OrderItem {
     @Column(nullable = false)
     private String productName;
 
+    @Column(length = 20)
+    private String size;
+
+    @Column(length = 50)
+    private String color;
+
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal unitPrice;
 
@@ -58,6 +64,22 @@ public class OrderItem {
 
     public void setProductName(String productName) {
         this.productName = productName;
+    }
+
+    public String getSize() {
+        return size;
+    }
+
+    public void setSize(String size) {
+        this.size = size;
+    }
+
+    public String getColor() {
+        return color;
+    }
+
+    public void setColor(String color) {
+        this.color = color;
     }
 
     public BigDecimal getUnitPrice() {

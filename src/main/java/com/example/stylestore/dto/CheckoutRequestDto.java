@@ -28,6 +28,10 @@ public class CheckoutRequestDto {
     @Valid
     private List<OrderItemRequestDto> items;
 
+    private String couponCode;
+
+    private String guestEmail;
+
     public String getCustomerName() {
         return customerName;
     }
@@ -60,6 +64,12 @@ public class CheckoutRequestDto {
         this.items = items;
     }
 
+    public String getCouponCode() { return couponCode; }
+    public void setCouponCode(String couponCode) { this.couponCode = couponCode; }
+
+    public String getGuestEmail() { return guestEmail; }
+    public void setGuestEmail(String guestEmail) { this.guestEmail = guestEmail; }
+
     public static class OrderItemRequestDto {
 
         @Positive(message = "Product ID must be positive")
@@ -67,6 +77,10 @@ public class CheckoutRequestDto {
 
         @Positive(message = "Quantity must be at least 1")
         private Integer quantity;
+
+        private String size;
+        private String color;
+        private String colour;
 
         public Long getProductId() {
             return productId;
@@ -83,6 +97,29 @@ public class CheckoutRequestDto {
         public void setQuantity(Integer quantity) {
             this.quantity = quantity;
         }
+
+        public String getSize() {
+            return size;
+        }
+
+        public void setSize(String size) {
+            this.size = size;
+        }
+
+        public String getColor() {
+            return color != null ? color : colour;
+        }
+
+        public void setColor(String color) {
+            this.color = color;
+        }
+
+        public String getColour() {
+            return colour != null ? colour : color;
+        }
+
+        public void setColour(String colour) {
+            this.colour = colour;
+        }
     }
 }
-

@@ -1,0 +1,10 @@
+dist
+coverage
+node_modules
+playwright-report
+public
+*.config.js
+*.config.ts
+vite.config.js
+vitest.config.js
+playwright.config.ts

@@ -1,0 +1,10 @@
+target/
+frontend/
+backups/
+.git/
+.idea/
+*.iml
+.env
+.env.*
+playwright-report/
+test-results/

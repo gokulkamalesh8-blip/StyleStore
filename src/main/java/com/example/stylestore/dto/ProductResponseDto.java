@@ -6,6 +6,7 @@ import java.util.List;
 public class ProductResponseDto {
     private Long id;
     private String name;
+    private String brand;
     private String description;
     private BigDecimal price;
     private String imageUrl;
@@ -17,6 +18,8 @@ public class ProductResponseDto {
     private List<String> availableColors;
     private int totalStock;
     private boolean inStock;
+    private Double rating;
+    private Long reviewCount;
 
     public ProductResponseDto() {
     }
@@ -35,6 +38,30 @@ public class ProductResponseDto {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getBrand() {
+        return brand;
+    }
+
+    public void setBrand(String brand) {
+        this.brand = brand;
+    }
+
+    public Double getRating() {
+        return rating;
+    }
+
+    public void setRating(Double rating) {
+        this.rating = rating;
+    }
+
+    public Long getReviewCount() {
+        return reviewCount;
+    }
+
+    public void setReviewCount(Long reviewCount) {
+        this.reviewCount = reviewCount;
     }
 
     public String getDescription() {

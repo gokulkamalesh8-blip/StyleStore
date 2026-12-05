@@ -2,9 +2,12 @@
 target/
 *.class
 
-# Node.js
+# Node.js & Test Artifacts
 node_modules/
 dist/
+coverage/
+playwright-report/
+test-results/
 
 # IntelliJ
 .idea/

@@ -5,7 +5,12 @@ import com.example.stylestore.dto.ProductVariantDto;
 import com.example.stylestore.entity.Product;
 import com.example.stylestore.entity.ProductVariant;
 import com.example.stylestore.exception.ResourceNotFoundException;
+import com.example.stylestore.mapper.ProductMapper;
 import com.example.stylestore.repository.ProductRepository;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,11 +22,29 @@ import java.util.stream.Collectors;
 public class ProductService {
 
     private final ProductRepository productRepository;
+    private final com.example.stylestore.repository.ReviewRepository reviewRepository;
+    private final ProductMapper productMapper;
 
-    public ProductService(ProductRepository productRepository) {
+    public ProductService(
+            ProductRepository productRepository,
+            com.example.stylestore.repository.ReviewRepository reviewRepository,
+            ProductMapper productMapper) {
         this.productRepository = productRepository;
+        this.reviewRepository = reviewRepository;
+        this.productMapper = productMapper;
     }
 
+    @Transactional(readOnly = true)
+    public Page<ProductResponseDto> getActiveProductsPage(Long categoryId, String keyword, Pageable pageable) {
+        List<ProductResponseDto> all = getActiveProducts(categoryId, keyword);
+        int start = (int) Math.min(pageable.getOffset(), all.size());
+        int end = Math.min(start + pageable.getPageSize(), all.size());
+        return new PageImpl<>(all.subList(start, end), pageable, all.size());
+    }
+
+    @Cacheable(
+            value = "products",
+            key = "(#categoryId != null ? #categoryId : 'all') + ':' + (#keyword != null ? #keyword.trim().toLowerCase() : '')")
     @Transactional(readOnly = true)
     public List<ProductResponseDto> getActiveProducts(Long categoryId, String keyword) {
         List<Product> products;
@@ -37,6 +60,7 @@ public class ProductService {
                 .collect(Collectors.toList());
     }
 
+    @Cacheable(value = "productById", key = "#id")
     @Transactional(readOnly = true)
     public ProductResponseDto getProductById(Long id) {
         Product product = productRepository.findById(id)
@@ -44,23 +68,27 @@ public class ProductService {
         return mapToDto(product);
     }
 
-    public ProductResponseDto mapToDto(Product product) {
-        ProductResponseDto dto = new ProductResponseDto();
-        dto.setId(product.getId());
-        dto.setName(product.getName());
-        dto.setDescription(product.getDescription());
-        dto.setPrice(product.getPrice());
-        dto.setImageUrl(product.getImageUrl());
-        dto.setActive(product.isActive());
+    @Transactional(readOnly = true)
+    public List<ProductResponseDto> getRelatedProducts(Long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
+        Long categoryId = product.getCategory() != null ? product.getCategory().getId() : null;
+        List<Product> candidates = categoryId != null
+                ? productRepository.findActiveFiltered(categoryId, null)
+                : productRepository.findByActiveTrue();
+        return candidates.stream()
+                .filter(p -> !p.getId().equals(id))
+                .limit(4)
+                .map(this::mapToDto)
+                .collect(Collectors.toList());
+    }
 
-        if (product.getCategory() != null) {
-            dto.setCategoryId(product.getCategory().getId());
-            dto.setCategoryName(product.getCategory().getName());
-        }
+    public ProductResponseDto mapToDto(Product product) {
+        ProductResponseDto dto = productMapper.toDto(product);
 
         List<ProductVariant> variants = product.getVariants() != null ? product.getVariants() : Collections.emptyList();
         List<ProductVariantDto> variantDtos = variants.stream()
-                .map(v -> new ProductVariantDto(v.getId(), v.getSize(), v.getColor(), v.getSku(), v.getStockQuantity()))
+                .map(productMapper::toVariantDto)
                 .collect(Collectors.toList());
         dto.setVariants(variantDtos);
 
@@ -83,6 +111,13 @@ public class ProductService {
                 .sum();
         dto.setTotalStock(totalStock);
         dto.setInStock(totalStock > 0);
+
+        if (product.getId() != null && reviewRepository != null) {
+            Double avg = reviewRepository.getAverageRatingForProduct(product.getId());
+            Long count = reviewRepository.getReviewCountForProduct(product.getId());
+            dto.setRating(avg != null ? Math.round(avg * 10.0) / 10.0 : 5.0);
+            dto.setReviewCount(count != null ? count : 0L);
+        }
 
         return dto;
     }

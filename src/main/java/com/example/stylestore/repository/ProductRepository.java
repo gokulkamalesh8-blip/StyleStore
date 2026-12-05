@@ -24,4 +24,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
            "(:categoryId IS NULL OR p.category.id = :categoryId) AND " +
            "(:keyword IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%')))")
     List<Product> findActiveFiltered(@Param("categoryId") Long categoryId, @Param("keyword") String keyword);
+
+    List<Product> findBySellerId(Long sellerId);
+
+    List<Product> findBySellerIdOrderByCreatedAtDesc(Long sellerId);
 }
