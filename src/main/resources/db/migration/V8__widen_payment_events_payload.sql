@@ -1,0 +1,1 @@
+ALTER TABLE payment_events MODIFY COLUMN payload MEDIUMTEXT NULL;

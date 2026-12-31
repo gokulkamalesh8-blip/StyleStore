@@ -1,5 +1,5 @@
 // src/components/dashboard/CustomerDashboard.jsx
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   X,
@@ -8,16 +8,10 @@ import {
   RotateCcw,
   Star,
   MapPin,
-  User,
   Shield,
-  Clock,
   CheckCircle,
   Truck,
-  CreditCard,
   Plus,
-  Trash2,
-  Edit2,
-  ExternalLink,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react'
@@ -25,6 +19,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useWishlist } from '../../context/WishlistContext'
 import { useCart } from '../../context/CartContext'
 import { api, API_BASE } from '../../lib/api'
+import { downloadOrderInvoice } from '../../lib/guestOrderToken'
 
 export default function CustomerDashboard({
   open,
@@ -34,7 +29,7 @@ export default function CustomerDashboard({
   onTrackOrder,
 }) {
   const { user, logout } = useAuth()
-  const { ids: wishlistIds, toggle: toggleWishlist } = useWishlist()
+  const { toggle: toggleWishlist } = useWishlist()
   const { add: addToCart } = useCart()
 
   const [activeTab, setActiveTab] = useState('orders') // 'orders'|'wishlist'|'returns'|'reviews'|'addresses'|'profile'
@@ -93,12 +88,7 @@ export default function CustomerDashboard({
   const [newPassword, setNewPassword] = useState('')
   const [pwMsg, setPwMsg] = useState(null)
 
-  useEffect(() => {
-    if (!open || !user) return
-    loadData()
-  }, [open, user, activeTab])
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true)
     try {
       if (activeTab === 'orders') {
@@ -127,7 +117,18 @@ export default function CustomerDashboard({
     } finally {
       setLoading(false)
     }
-  }
+  }, [activeTab])
+
+  useEffect(() => {
+    if (!open || !user) return
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) loadData()
+    })
+    return () => {
+      active = false
+    }
+  }, [open, user, loadData])
 
   if (!open || !user) return null
 
@@ -454,15 +455,18 @@ export default function CustomerDashboard({
                                   {o.trackingNumber || `STY-EXP-${800000 + o.id}`}
                                 </p>
                                 <div className="flex items-center gap-2">
-                                  <a
-                                    href={`${API_BASE}/api/orders/${o.id}/invoice`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    onClick={e => e.stopPropagation()}
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      e.stopPropagation()
+                                      downloadOrderInvoice(o.id, { isAuthenticated: true }).catch(
+                                        () => {}
+                                      )
+                                    }}
                                     className="px-3 py-1 border border-neutral-700 text-neutral-200 font-mono text-[10px] uppercase tracking-wider rounded-lg hover:border-white hover:text-white transition-colors"
                                   >
                                     GST Invoice (PDF)
-                                  </a>
+                                  </button>
                                   <button
                                     onClick={e => {
                                       e.stopPropagation()

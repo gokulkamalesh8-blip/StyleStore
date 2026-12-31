@@ -12,7 +12,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/me/wishlist")
-@CrossOrigin(origins = "*")
 public class WishlistController {
 
     private final WishlistService wishlistService;

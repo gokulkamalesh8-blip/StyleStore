@@ -1,5 +1,4 @@
-import React from 'react'
-import { ShoppingBag, Heart, Search, ShieldCheck, Sparkles, User, Truck, Store } from 'lucide-react'
+import { ShoppingBag, Heart, Search, User, Truck, Store } from 'lucide-react'
 
 export default function Navbar({
   categories = [],
@@ -11,7 +10,6 @@ export default function Navbar({
   onOpenCart,
   wishlistCount,
   onOpenWishlist,
-  onOpenAdmin,
   onOpenSeller,
   user,
   onOpenAuth,

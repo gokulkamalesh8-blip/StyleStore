@@ -2,8 +2,8 @@ package com.example.stylestore.config;
 
 import com.example.stylestore.entity.*;
 import com.example.stylestore.repository.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Component
+@Profile("!prod")
 public class DataInitializer implements CommandLineRunner {
 
     private final CategoryRepository categoryRepository;
@@ -20,9 +21,6 @@ public class DataInitializer implements CommandLineRunner {
     private final AddressRepository addressRepository;
     private final PasswordEncoder passwordEncoder;
     private final CouponRepository couponRepository;
-
-    @Value("${app.media.base-url:/images}")
-    private String mediaBaseUrl;
 
     public DataInitializer(
             CategoryRepository categoryRepository,
@@ -45,6 +43,7 @@ public class DataInitializer implements CommandLineRunner {
         seedUsers();
         seedCategoriesAndProducts();
         ensureProductBrands();
+        ensureGalleryImagesForAllProducts();
         seedCoupons();
     }
 
@@ -94,122 +93,476 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
+    private Category ensureCategory(String name, String description, String imageUrl) {
+        return categoryRepository.findAll().stream()
+                .filter(c -> c.getName().equalsIgnoreCase(name))
+                .findFirst()
+                .map(existing -> {
+                    if (existing.getImageUrl() == null || existing.getImageUrl().endsWith(".svg")) {
+                        existing.setImageUrl(imageUrl);
+                        return categoryRepository.save(existing);
+                    }
+                    return existing;
+                })
+                .orElseGet(() -> categoryRepository.save(new Category(name, description, imageUrl)));
+    }
+
     private void seedCategoriesAndProducts() {
-        if (categoryRepository.count() > 0) {
-            return; // Data already seeded
+        Category men = ensureCategory(
+                "Men's Wear",
+                "Contemporary shirts, trousers, t-shirts, and blazers.",
+                "https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?auto=format&fit=crop&w=900&q=80");
+        Category women = ensureCategory(
+                "Women's Wear",
+                "Elegant dresses, chic tops, denim, and evening wear.",
+                "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=900&q=80");
+        Category footwear = ensureCategory(
+                "Footwear",
+                "Handcrafted leather sneakers, boots, and casual loafers.",
+                "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=80");
+        Category accessories = ensureCategory(
+                "Accessories",
+                "Leather belts, bags, sunglasses, and minimal watches.",
+                "https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=900&q=80");
+
+        // ── Men's Wear (9 products) ───────────────────────────────────────────
+        upsertProduct("Classic Oxford Cotton Shirt", "Atelier Noir",
+                "Crafted from 100% breathable organic cotton with a tailored button-down collar.",
+                "1499.00", men,
+                List.of("https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"S", "M", "L", "XL"}, new String[]{"White", "Navy Blue"}, "SHIRT");
+
+        upsertProduct("Slim Fit Stretch Chinos", "Atelier Noir",
+                "Combed twill blended with 2% elastane for tailored flexibility all day.",
+                "1899.00", men,
+                List.of("https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1516257984-b1b4d707412e?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1490578474895-699cd4e2cf59?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"30", "32", "34", "36"}, new String[]{"Beige", "Olive Green"}, "CHINO");
+
+        upsertProduct("Savile Double-Breasted Wool Blazer", "Atelier Noir",
+                "Structured Italian virgin wool blazer with horn buttons and cupro lining.",
+                "8999.00", men,
+                List.of("https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1490578474895-699cd4e2cf59?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"M", "L", "XL"}, new String[]{"Obsidian Black", "Charcoal Grey"}, "BLAZER");
+
+        upsertProduct("Supima Heavyweight Crewneck Tee", "Vesper & Co",
+                "320gsm long-staple Supima cotton jersey with reinforced ribbed collar.",
+                "1299.00", men,
+                List.of("https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1516257984-b1b4d707412e?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"S", "M", "L", "XL"}, new String[]{"White", "Midnight Black"}, "TEE");
+
+        upsertProduct("Milano Merino Turtleneck Knit", "Maison Obsidian",
+                "Fine-gauge extra-fine Merino wool sweater engineered for layering.",
+                "3499.00", men,
+                List.of("https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"S", "M", "L", "XL"}, new String[]{"Charcoal Grey", "Navy Blue"}, "MERINO");
+
+        upsertProduct("Atelier Lambskin Biker Jacket", "Eclipse Studio",
+                "Full-grain vegetable-tanned lambskin with brushed gunmetal hardware.",
+                "14999.00", men,
+                List.of("https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1490578474895-699cd4e2cf59?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"M", "L", "XL"}, new String[]{"Obsidian Black", "Tan Brown"}, "LEATHERJKT");
+
+        upsertProduct("Cashmere Blend Overcoat", "Atelier Noir",
+                "Longline architectural coat tailored in brushed wool-cashmere.",
+                "12499.00", men,
+                List.of("https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"M", "L", "XL"}, new String[]{"Beige", "Midnight Black"}, "COAT");
+
+        upsertProduct("Riviera Linen Resort Shirt", "Vesper & Co",
+                "Relaxed camp-collar shirt woven from European flax linen.",
+                "2199.00", men,
+                List.of("https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1516257984-b1b4d707412e?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"S", "M", "L", "XL"}, new String[]{"White", "Beige"}, "LINEN");
+
+        upsertProduct("Pleated Wool Dress Trousers", "Atelier Noir",
+                "High-rise tailored trousers with crisp front pleats and side adjusters.",
+                "3299.00", men,
+                List.of("https://images.unsplash.com/photo-1490578474895-699cd4e2cf59?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"30", "32", "34"}, new String[]{"Charcoal Grey", "Obsidian Black"}, "TROUSER");
+
+        // ── Women's Wear (9 products) ─────────────────────────────────────────
+        upsertProduct("Floral Summer Maxi Dress", "Maison Obsidian",
+                "Flowing tiered silhouette with sweetheart neckline and botanical prints.",
+                "2299.00", women,
+                List.of("https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"XS", "S", "M", "L"}, new String[]{"Blush Pink", "Teal Floral"}, "MAXI");
+
+        upsertProduct("Oversized Vintage Denim Jacket", "Eclipse Studio",
+                "Heavyweight stonewashed indigo denim with brass hardware.",
+                "2799.00", women,
+                List.of("https://images.unsplash.com/photo-1544441893-675973e31985?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1485968579580-b6d095142e6e?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"S", "M", "L"}, new String[]{"Washed Indigo", "Midnight Black"}, "DENIM");
+
+        upsertProduct("Noir Silk Slip Evening Gown", "Maison Obsidian",
+                "Bias-cut 22-momme mulberry silk satin with delicate cowl neckline.",
+                "7499.00", women,
+                List.of("https://images.unsplash.com/photo-1539008835657-9e8e9680c956?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1469334031218-e382a71b716b?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"XS", "S", "M", "L"}, new String[]{"Obsidian Black", "Deep Burgundy"}, "GOWN");
+
+        upsertProduct("Parisian Belted Trench Coat", "Atelier Noir",
+                "Water-repellent cotton gabardine trench with storm flap and horn buckle.",
+                "6999.00", women,
+                List.of("https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1485968579580-b6d095142e6e?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1581044777550-4cfa60707c03?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"S", "M", "L"}, new String[]{"Beige", "Olive Green"}, "TRENCH");
+
+        upsertProduct("Tailored Wool Wrap Blazer", "Maison Obsidian",
+                "Single-button hourglass blazer with satin peak lapels.",
+                "5499.00", women,
+                List.of("https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1581044777550-4cfa60707c03?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"XS", "S", "M", "L"}, new String[]{"Midnight Noir", "White"}, "WBLAZER");
+
+        upsertProduct("Cashmere Ribbed Cardigan", "Vesper & Co",
+                "Ultra-soft brushed cashmere cardigan with mother-of-pearl buttons.",
+                "4299.00", women,
+                List.of("https://images.unsplash.com/photo-1581044777550-4cfa60707c03?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1485968579580-b6d095142e6e?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"S", "M", "L"}, new String[]{"Blush Pink", "Beige"}, "CARDIGAN");
+
+        upsertProduct("Draped Satin Midi Skirt", "Maison Obsidian",
+                "Fluid A-line midi skirt crafted in heavyweight Japanese satin.",
+                "2599.00", women,
+                List.of("https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1539008835657-9e8e9680c956?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1469334031218-e382a71b716b?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"XS", "S", "M", "L"}, new String[]{"Silver Mist", "Obsidian Black"}, "SKIRT");
+
+        upsertProduct("Poplin Tie-Waist Shirt Dress", "Eclipse Studio",
+                "Crisp Italian cotton poplin shirt dress with sculptural waist tie.",
+                "3199.00", women,
+                List.of("https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1544441893-675973e31985?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"S", "M", "L"}, new String[]{"White", "Navy Blue"}, "SDRESS");
+
+        upsertProduct("Sculpted Bouclé Cropped Jacket", "Maison Obsidian",
+                "Textured French bouclé tweed jacket with braided trim.",
+                "5899.00", women,
+                List.of("https://images.unsplash.com/photo-1469334031218-e382a71b716b?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1544441893-675973e31985?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"XS", "S", "M"}, new String[]{"White", "Midnight Black"}, "BOUCLE");
+
+        // ── Footwear (9 products) ─────────────────────────────────────────────
+        upsertProduct("Urban Low-Top Leather Sneakers", "Vesper & Co",
+                "Supple nappa leather exterior with memory foam insole and rubber cupsole.",
+                "3499.00", footwear,
+                List.of("https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1460353581641-37baddab0fa2?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"UK 8", "UK 9", "UK 10"}, new String[]{"All White", "Midnight Black"}, "SNK");
+
+        upsertProduct("Goodyear Welted Chelsea Boots", "Atelier Noir",
+                "Hand-burnished calfskin Chelsea boots with elastic side gussets.",
+                "7899.00", footwear,
+                List.of("https://images.unsplash.com/photo-1608256246200-53e635b5b65f?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1614252235316-8c857d38b5f4?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"UK 8", "UK 9", "UK 10"}, new String[]{"Obsidian Black", "Tan Brown"}, "CHELSEA");
+
+        upsertProduct("Florence Suede Penny Loafers", "Atelier Noir",
+                "Unlined Italian suede loafers with hand-stitched apron toe.",
+                "5299.00", footwear,
+                List.of("https://images.unsplash.com/photo-1614252235316-8c857d38b5f4?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1608256246200-53e635b5b65f?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"UK 7", "UK 8", "UK 9", "UK 10"}, new String[]{"Tan Brown", "Navy Blue"}, "LOAFER");
+
+        upsertProduct("Crimson Runner Performance Trainers", "Eclipse Studio",
+                "Breathable knit upper with dual-density EVA cushioning.",
+                "4199.00", footwear,
+                List.of("https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1460353581641-37baddab0fa2?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1551107696-a4b0c5a0d9a2?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"UK 8", "UK 9", "UK 10"}, new String[]{"Deep Burgundy", "Obsidian Black"}, "RUNNER");
+
+        upsertProduct("Minimalist Court Canvas Sneakers", "Vesper & Co",
+                "Organic heavyweight canvas sneakers with tonal stitching.",
+                "2499.00", footwear,
+                List.of("https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"UK 7", "UK 8", "UK 9"}, new String[]{"All White", "Charcoal Grey"}, "COURT");
+
+        upsertProduct("Milanese Stiletto Leather Pumps", "Maison Obsidian",
+                "Pointed-toe Italian calfskin heels with cushioned leather footbed.",
+                "5999.00", footwear,
+                List.of("https://images.unsplash.com/photo-1543163521-1bf539c55dd2?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1608256246200-53e635b5b65f?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1614252235316-8c857d38b5f4?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"UK 5", "UK 6", "UK 7"}, new String[]{"Obsidian Black", "Blush Pink"}, "PUMP");
+
+        upsertProduct("Apex High-Top Leather Trainers", "Eclipse Studio",
+                "Sculpted collar high-top sneakers in tumbled full-grain leather.",
+                "4699.00", footwear,
+                List.of("https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1551107696-a4b0c5a0d9a2?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"UK 8", "UK 9", "UK 10"}, new String[]{"All White", "Silver Mist"}, "HIGHTOP");
+
+        upsertProduct("Aero Knit Marathon Runners", "Vesper & Co",
+                "Lightweight engineered mesh runners with carbon-infused heel stabilizer.",
+                "3899.00", footwear,
+                List.of("https://images.unsplash.com/photo-1460353581641-37baddab0fa2?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1551107696-a4b0c5a0d9a2?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"UK 8", "UK 9", "UK 10"}, new String[]{"Midnight Black", "All White"}, "AERO");
+
+        upsertProduct("Heritage Pastel Retro Sneakers", "Vesper & Co",
+                "Layered suede and leather retro sneakers with gum outsole.",
+                "3699.00", footwear,
+                List.of("https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"UK 7", "UK 8", "UK 9"}, new String[]{"All White", "Blush Pink"}, "RETRO");
+
+        // ── Accessories (9 products) ──────────────────────────────────────────
+        upsertProduct("Handcrafted Full-Grain Leather Belt", "Atelier Noir",
+                "Bridle leather belt with antique brushed brass buckle.",
+                "899.00", accessories,
+                List.of("https://images.unsplash.com/photo-1624222247344-550fb60583dc?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"32-36", "36-40"}, new String[]{"Tan Brown", "Matte Black"}, "BELT");
+
+        upsertProduct("Noir Signature Eau de Parfum", "Maison Obsidian",
+                "Woody amber fragrance blending Calabrian bergamot, oud, and vetiver.",
+                "4499.00", accessories,
+                List.of("https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1524592094714-0f0654e20314?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1509941943102-10c232535736?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"50ml", "100ml"}, new String[]{"Obsidian Black"}, "PARFUM");
+
+        upsertProduct("Milano Structured Leather Tote", "Maison Obsidian",
+                "Saffiano leather work tote with padded laptop sleeve and gold clasp.",
+                "6499.00", accessories,
+                List.of("https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"One Size"}, new String[]{"Obsidian Black", "Tan Brown"}, "TOTE");
+
+        upsertProduct("Acetate Polarized Aviator Sunglasses", "Eclipse Studio",
+                "Hand-finished Mazzucchelli acetate frames with UV400 polarized lenses.",
+                "2999.00", accessories,
+                List.of("https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1509941943102-10c232535736?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1524592094714-0f0654e20314?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"One Size"}, new String[]{"Matte Black", "Tan Brown"}, "SUNGLASS");
+
+        upsertProduct("Chronograph Sapphire Dress Watch", "Atelier Noir",
+                "316L brushed steel case with domed sapphire crystal and calfskin strap.",
+                "11999.00", accessories,
+                List.of("https://images.unsplash.com/photo-1524592094714-0f0654e20314?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1509941943102-10c232535736?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"40mm", "42mm"}, new String[]{"Obsidian Black", "Silver Mist"}, "WATCH");
+
+        upsertProduct("Executive Pebble Leather Backpack", "Vesper & Co",
+                "Minimalist 18L commuter backpack in water-resistant pebble grain leather.",
+                "5799.00", accessories,
+                List.of("https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"One Size"}, new String[]{"Midnight Black", "Charcoal Grey"}, "BACKPACK");
+
+        upsertProduct("Saddle Crossbody Messenger Bag", "Atelier Noir",
+                "Compact crossbody satchel with suede-lined interior and magnetic flap.",
+                "4899.00", accessories,
+                List.of("https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1624222247344-550fb60583dc?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"One Size"}, new String[]{"Tan Brown", "Obsidian Black"}, "SATCHEL");
+
+        upsertProduct("Vermeil Curb Link Necklace", "Maison Obsidian",
+                "18k gold vermeil over recycled sterling silver with lobster clasp.",
+                "2499.00", accessories,
+                List.of("https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1509941943102-10c232535736?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1524592094714-0f0654e20314?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"18in", "20in"}, new String[]{"Silver Mist"}, "CHAIN");
+
+        upsertProduct("Riviera Quilted Leather Handbag", "Maison Obsidian",
+                "Diamond-quilted Nappa leather shoulder bag with detachable chain strap.",
+                "6899.00", accessories,
+                List.of("https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=900&q=80",
+                        "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=80"),
+                new String[]{"One Size"}, new String[]{"Deep Burgundy", "Obsidian Black"}, "HANDBAG");
+    }
+
+    private void upsertProduct(
+            String name,
+            String brand,
+            String description,
+            String price,
+            Category category,
+            List<String> galleryUrls,
+            String[] sizes,
+            String[] colors,
+            String skuPrefix) {
+
+        Product product = productRepository.findByNameIgnoreCase(name).orElse(null);
+        String primaryUrl = galleryUrls.get(0);
+        String[] viewTypes = {"FRONT", "SIDE", "DETAIL", "MODEL", "BACK"};
+
+        if (product == null) {
+            product = new Product(name, description, new BigDecimal(price), primaryUrl, category, true);
+            product.setBrand(brand);
+
+            for (int i = 0; i < galleryUrls.size(); i++) {
+                product.addImage(new ProductImage(product, galleryUrls.get(i), viewTypes[Math.min(i, viewTypes.length - 1)], i));
+            }
+
+            int idx = 1;
+            for (String sz : sizes) {
+                for (String col : colors) {
+                    String sku = skuPrefix + "-" + sz.replaceAll("[^A-Za-z0-9]", "") + "-" + (idx++);
+                    product.addVariant(new ProductVariant(product, sz, col, sku, 8 + (idx * 3) % 18));
+                }
+            }
+            productRepository.save(product);
+        } else {
+            boolean dirty = false;
+            if (product.getImageUrl() == null || product.getImageUrl().endsWith(".svg")) {
+                product.setImageUrl(primaryUrl);
+                dirty = true;
+            }
+            if (product.getImages() == null || product.getImages().isEmpty()) {
+                for (int i = 0; i < galleryUrls.size(); i++) {
+                    product.addImage(new ProductImage(product, galleryUrls.get(i), viewTypes[Math.min(i, viewTypes.length - 1)], i));
+                }
+                dirty = true;
+            }
+            if (dirty) {
+                productRepository.save(product);
+            }
         }
-
-        String mediaBase = mediaBaseUrl.endsWith("/") ? mediaBaseUrl.substring(0, mediaBaseUrl.length() - 1) : mediaBaseUrl;
-
-        // Seed Categories
-        Category men = new Category("Men's Wear", "Contemporary shirts, trousers, t-shirts, and blazers.", mediaBase + "/mens-wear.svg");
-        Category women = new Category("Women's Wear", "Elegant dresses, chic tops, denim, and evening wear.", mediaBase + "/womens-wear.svg");
-        Category footwear = new Category("Footwear", "Handcrafted leather sneakers, boots, and casual loafers.", mediaBase + "/footwear.svg");
-        Category accessories = new Category("Accessories", "Leather belts, bags, sunglasses, and minimal watches.", mediaBase + "/accessories.svg");
-
-        categoryRepository.saveAll(List.of(men, women, footwear, accessories));
-
-        // 1. Classic Oxford Cotton Shirt (Men)
-        Product shirt = new Product(
-                "Classic Oxford Cotton Shirt",
-                "Crafted from 100% breathable organic cotton with a tailored button-down collar. Perfect for semi-formal and casual outings.",
-                new BigDecimal("1499.00"),
-                mediaBase + "/oxford-shirt.svg",
-                men,
-                true
-        );
-        shirt.setBrand("Atelier Noir");
-        shirt.addVariant(new ProductVariant(shirt, "S", "White", "SHIRT-WHT-S", 15));
-        shirt.addVariant(new ProductVariant(shirt, "M", "White", "SHIRT-WHT-M", 25));
-        shirt.addVariant(new ProductVariant(shirt, "L", "White", "SHIRT-WHT-L", 20));
-        shirt.addVariant(new ProductVariant(shirt, "XL", "Navy Blue", "SHIRT-NVY-XL", 12));
-        shirt.addVariant(new ProductVariant(shirt, "M", "Navy Blue", "SHIRT-NVY-M", 18));
-
-        // 2. Slim Fit Stretch Chinos (Men)
-        Product chinos = new Product(
-                "Slim Fit Stretch Chinos",
-                "Premium combed twill fabric blended with 2% elastane for flexible comfort throughout the day.",
-                new BigDecimal("1899.00"),
-                mediaBase + "/stretch-chinos.svg",
-                men,
-                true
-        );
-        chinos.setBrand("Atelier Noir");
-        chinos.addVariant(new ProductVariant(chinos, "30", "Beige", "CHINO-BEI-30", 10));
-        chinos.addVariant(new ProductVariant(chinos, "32", "Beige", "CHINO-BEI-32", 20));
-        chinos.addVariant(new ProductVariant(chinos, "34", "Olive Green", "CHINO-OLV-34", 15));
-        chinos.addVariant(new ProductVariant(chinos, "32", "Olive Green", "CHINO-OLV-32", 18));
-
-        // 3. Floral Summer Maxi Dress (Women)
-        Product dress = new Product(
-                "Floral Summer Maxi Dress",
-                "Flowing tiered silhouette with a delicate sweetheart neckline and vibrant botanical prints.",
-                new BigDecimal("2299.00"),
-                mediaBase + "/summer-dress.svg",
-                women,
-                true
-        );
-        dress.setBrand("Maison Obsidian");
-        dress.addVariant(new ProductVariant(dress, "S", "Blush Pink", "DRESS-PNK-S", 8));
-        dress.addVariant(new ProductVariant(dress, "M", "Blush Pink", "DRESS-PNK-M", 14));
-        dress.addVariant(new ProductVariant(dress, "L", "Teal Floral", "DRESS-TEA-L", 10));
-
-        // 4. Oversized Vintage Denim Jacket (Women)
-        Product denim = new Product(
-                "Oversized Vintage Denim Jacket",
-                "Heavyweight stonewashed indigo denim with metallic brass buttons and drop-shoulder relaxed silhouette.",
-                new BigDecimal("2799.00"),
-                mediaBase + "/denim-jacket.svg",
-                women,
-                true
-        );
-        denim.setBrand("Eclipse Studio");
-        denim.addVariant(new ProductVariant(denim, "S", "Washed Indigo", "DENIM-IND-S", 12));
-        denim.addVariant(new ProductVariant(denim, "M", "Washed Indigo", "DENIM-IND-M", 16));
-        denim.addVariant(new ProductVariant(denim, "L", "Washed Indigo", "DENIM-IND-L", 8));
-
-        // 5. Urban Low-Top Leather Sneakers (Footwear)
-        Product sneakers = new Product(
-                "Urban Low-Top Leather Sneakers",
-                "Supple nappa leather exterior with cushioned memory foam insole and slip-resistant vulcanized rubber cupsole.",
-                new BigDecimal("3499.00"),
-                mediaBase + "/leather-sneakers.svg",
-                footwear,
-                true
-        );
-        sneakers.setBrand("Vesper & Co");
-        sneakers.addVariant(new ProductVariant(sneakers, "UK 8", "All White", "SNK-WHT-8", 10));
-        sneakers.addVariant(new ProductVariant(sneakers, "UK 9", "All White", "SNK-WHT-9", 15));
-        sneakers.addVariant(new ProductVariant(sneakers, "UK 10", "All White", "SNK-WHT-10", 7));
-        sneakers.addVariant(new ProductVariant(sneakers, "UK 9", "Midnight Black", "SNK-BLK-9", 12));
-
-        // 6. Handcrafted Full-Grain Leather Belt (Accessories)
-        Product belt = new Product(
-                "Handcrafted Full-Grain Leather Belt",
-                "Full-grain bridle leather with an antique brushed brass buckle. Built to age gracefully with a rich patina.",
-                new BigDecimal("899.00"),
-                mediaBase + "/leather-belt.svg",
-                accessories,
-                true
-        );
-        belt.setBrand("Atelier Noir");
-        belt.addVariant(new ProductVariant(belt, "32-36", "Tan Brown", "BELT-TAN-M", 30));
-        belt.addVariant(new ProductVariant(belt, "36-40", "Tan Brown", "BELT-TAN-L", 25));
-        belt.addVariant(new ProductVariant(belt, "32-36", "Matte Black", "BELT-BLK-M", 20));
-
-        productRepository.saveAll(List.of(shirt, chinos, dress, denim, sneakers, belt));
     }
 
     private void ensureProductBrands() {
         List<Product> products = productRepository.findAll();
         String[] brands = {"Atelier Noir", "Maison Obsidian", "Vesper & Co", "Eclipse Studio"};
-        int i = 0;
+        int idx = 0;
         for (Product p : products) {
             if (p.getBrand() == null || p.getBrand().isBlank()) {
-                p.setBrand(brands[i % brands.length]);
+                p.setBrand(brands[idx % brands.length]);
                 productRepository.save(p);
+                idx++;
             }
-            i++;
+        }
+    }
+
+    private void ensureGalleryImagesForAllProducts() {
+        List<Product> products = productRepository.findAll();
+        String[] viewTypes = {"FRONT", "SIDE", "DETAIL", "MODEL"};
+        List<String> menExtras = List.of(
+                "https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?auto=format&fit=crop&w=900&q=80",
+                "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=900&q=80",
+                "https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=900&q=80");
+        List<String> womenExtras = List.of(
+                "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=900&q=80",
+                "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=80",
+                "https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&w=900&q=80");
+        List<String> footwearExtras = List.of(
+                "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=80",
+                "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=900&q=80",
+                "https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=900&q=80");
+        List<String> accExtras = List.of(
+                "https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=900&q=80",
+                "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=900&q=80",
+                "https://images.unsplash.com/photo-1509941943102-10c232535736?auto=format&fit=crop&w=900&q=80");
+
+        for (Product p : products) {
+            if (p.getImages() != null && p.getImages().size() >= 3) {
+                continue;
+            }
+            String catName = p.getCategory() != null ? p.getCategory().getName().toLowerCase() : "";
+            List<String> extras = catName.contains("women")
+                    ? womenExtras
+                    : catName.contains("foot")
+                            ? footwearExtras
+                            : catName.contains("access") ? accExtras : menExtras;
+
+            if (p.getImages() == null || p.getImages().isEmpty()) {
+                String primary = (p.getImageUrl() != null && !p.getImageUrl().isBlank())
+                        ? p.getImageUrl()
+                        : extras.get(0);
+                p.addImage(new ProductImage(p, primary, "FRONT", 0));
+            }
+            int order = p.getImages().size();
+            for (String extra : extras) {
+                if (order >= 4) break;
+                boolean exists = p.getImages().stream().anyMatch(i -> extra.equals(i.getImageUrl()));
+                if (!exists) {
+                    p.addImage(new ProductImage(p, extra, viewTypes[Math.min(order, viewTypes.length - 1)], order));
+                    order++;
+                }
+            }
+            productRepository.save(p);
         }
     }
 }

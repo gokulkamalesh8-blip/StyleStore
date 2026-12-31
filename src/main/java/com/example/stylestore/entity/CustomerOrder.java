@@ -70,6 +70,9 @@ public class CustomerOrder {
     @Column(name = "guest_email", length = 180)
     private String guestEmail;
 
+    @Column(name = "guest_access_token_hash", length = 64)
+    private String guestAccessTokenHash;
+
     @Column(name = "order_date", columnDefinition = "DATETIME", nullable = false, updatable = false)
     private LocalDateTime orderDate;
 
@@ -207,6 +210,9 @@ public class CustomerOrder {
 
     public String getGuestEmail() { return guestEmail; }
     public void setGuestEmail(String guestEmail) { this.guestEmail = guestEmail; }
+
+    public String getGuestAccessTokenHash() { return guestAccessTokenHash; }
+    public void setGuestAccessTokenHash(String guestAccessTokenHash) { this.guestAccessTokenHash = guestAccessTokenHash; }
 
     @OneToMany(
             mappedBy = "customerOrder",

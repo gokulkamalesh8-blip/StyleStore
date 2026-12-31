@@ -1,5 +1,6 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import RevealSection from './RevealSection'
+import { useTilt3D } from '../lib/useTilt3D'
 
 /* Phosphor Icons (inline SVG) */
 const ShieldCheckIcon = () => (
@@ -150,6 +151,31 @@ const FAQS = [
   },
 ]
 
+function TiltBenefitCard({ item }) {
+  const { cardStyle, onMouseMove, onMouseLeave } = useTilt3D({ maxTilt: 6, scale: 1.02 })
+  return (
+    <div style={{ perspective: '1000px' }} className="h-full">
+      <article
+        onMouseMove={onMouseMove}
+        onMouseLeave={onMouseLeave}
+        style={cardStyle}
+        className="h-full rounded-2xl border border-[#1e3a5f] bg-[#111827] p-6 flex flex-col gap-4 hover:border-[#c8b88a] hover:shadow-[0_20px_40px_rgba(0,0,0,0.6)] transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      >
+        <div
+          style={{ transform: 'translateZ(20px)' }}
+          className="w-10 h-10 rounded-lg border border-[#1e3a5f] bg-[#162033] text-[#c8b88a] flex items-center justify-center"
+        >
+          {item.icon}
+        </div>
+        <h3 style={{ transform: 'translateZ(12px)' }} className="title-2 text-[#f5f0e8]">
+          {item.title}
+        </h3>
+        <p className="body-6 text-[#94a3b8]">{item.description}</p>
+      </article>
+    </div>
+  )
+}
+
 export default function LandingSections({ onShopNow }) {
   const [openFaq, setOpenFaq] = useState(0)
   const [enquiry, setEnquiry] = useState({ name: '', email: '', message: '' })
@@ -200,16 +226,7 @@ export default function LandingSections({ onShopNow }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {BENEFITS.map(item => (
-              <article
-                key={item.title}
-                className="rounded-2xl border border-[#1e3a5f] bg-[#111827] p-6 flex flex-col gap-4 hover:border-[#c8b88a] transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-              >
-                <div className="w-10 h-10 rounded-lg border border-[#1e3a5f] bg-[#162033] text-[#c8b88a] flex items-center justify-center">
-                  {item.icon}
-                </div>
-                <h3 className="title-2 text-[#f5f0e8]">{item.title}</h3>
-                <p className="body-6 text-[#94a3b8]">{item.description}</p>
-              </article>
+              <TiltBenefitCard key={item.title} item={item} />
             ))}
           </div>
         </RevealSection>

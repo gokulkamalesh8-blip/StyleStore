@@ -17,7 +17,7 @@ public class PaymentEvent {
     @Column(nullable = false)
     private String eventType;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String payload;
 
     @Column(name = "processed_at", columnDefinition = "DATETIME", nullable = false)

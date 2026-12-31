@@ -10,6 +10,8 @@ public class ProductResponseDto {
     private String description;
     private BigDecimal price;
     private String imageUrl;
+    private List<String> galleryImages;
+    private List<ProductImageDto> images;
     private Long categoryId;
     private String categoryName;
     private boolean active;
@@ -86,6 +88,22 @@ public class ProductResponseDto {
 
     public void setImageUrl(String imageUrl) {
         this.imageUrl = imageUrl;
+    }
+
+    public List<String> getGalleryImages() {
+        return galleryImages;
+    }
+
+    public void setGalleryImages(List<String> galleryImages) {
+        this.galleryImages = galleryImages;
+    }
+
+    public List<ProductImageDto> getImages() {
+        return images;
+    }
+
+    public void setImages(List<ProductImageDto> images) {
+        this.images = images;
     }
 
     public Long getCategoryId() {

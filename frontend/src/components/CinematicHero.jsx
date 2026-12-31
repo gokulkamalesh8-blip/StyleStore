@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { ArrowRight, ShieldCheck, Sparkles, Eye, Ruler } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowRight, Sparkles } from 'lucide-react'
 
 export default function CinematicHero({ onExplore, onSelectFlagship }) {
   const [activeColor, setActiveColor] = useState('obsidian')

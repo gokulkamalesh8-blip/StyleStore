@@ -28,7 +28,7 @@ public class User {
     private String role = "ROLE_CUSTOMER";
 
     @Column(nullable = false)
-    private boolean verified = true;
+    private boolean verified = false;
 
     private String phone;
 

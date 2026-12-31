@@ -1,35 +1,62 @@
 // src/components/search/ProductBrowser.jsx
-import React, { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  Search,
-  SlidersHorizontal,
-  X,
-  ChevronDown,
-  RotateCcw,
-  Star,
-  Check,
-  Tag,
-} from 'lucide-react'
+import { Search, SlidersHorizontal, X, Check } from 'lucide-react'
 import { api } from '../../lib/api'
 import ProductCard from '../ProductCard'
 
-export default function ProductBrowser({ onOpenProduct, onToggleWishlist, isWishlisted }) {
-  // Query & filter states
-  const [q, setQ] = useState('')
-  const [categoryId, setCategoryId] = useState(null)
-  const [selectedBrands, setSelectedBrands] = useState([])
-  const [selectedSizes, setSelectedSizes] = useState([])
-  const [selectedColours, setSelectedColours] = useState([])
-  const [minPrice, setMinPrice] = useState('')
-  const [maxPrice, setMaxPrice] = useState('')
-  const [inStock, setInStock] = useState(false)
-  const [minRating, setMinRating] = useState(null)
-  const [sort, setSort] = useState('relevance')
+export default function ProductBrowser({
+  externalCategoryId = null,
+  externalSearchTerm = '',
+  onOpenProduct,
+  onToggleWishlist,
+  isWishlisted,
+}) {
+  // Query & filter states (lazily initialized from URL params)
+  const initialParams =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search)
+      : new URLSearchParams()
+  const [q, setQ] = useState(() => initialParams.get('q') || '')
+  const [categoryId, setCategoryId] = useState(() =>
+    initialParams.get('categoryId') ? Number(initialParams.get('categoryId')) : null
+  )
+  const [selectedBrands, setSelectedBrands] = useState(() => initialParams.getAll('brand'))
+  const [selectedSizes, setSelectedSizes] = useState(() => initialParams.getAll('size'))
+  const [selectedColours, setSelectedColours] = useState(() => initialParams.getAll('colour'))
+  const [minPrice, setMinPrice] = useState(() => initialParams.get('minPrice') || '')
+  const [maxPrice, setMaxPrice] = useState(() => initialParams.get('maxPrice') || '')
+  const [inStock, setInStock] = useState(() => initialParams.get('inStock') === 'true')
+  const [minRating, setMinRating] = useState(() =>
+    initialParams.get('minRating') ? Number(initialParams.get('minRating')) : null
+  )
+  const [sort, setSort] = useState(() => initialParams.get('sort') || 'relevance')
   const [page, setPage] = useState(1)
 
-  // Result states (derived from useQuery)
-  const [facets, setFacets] = useState(null)
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
+      setCategoryId(externalCategoryId ?? null)
+      setPage(1)
+    })
+    return () => {
+      active = false
+    }
+  }, [externalCategoryId])
+
+  useEffect(() => {
+    if (externalSearchTerm === undefined) return
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
+      setQ(externalSearchTerm)
+      setPage(1)
+    })
+    return () => {
+      active = false
+    }
+  }, [externalSearchTerm])
 
   // Build search params for query key
   const buildSearchParams = () => {
@@ -77,11 +104,7 @@ export default function ProductBrowser({ onOpenProduct, onToggleWishlist, isWish
   const products = searchResult?.items || []
   const total = searchResult?.total || 0
   const totalPages = searchResult?.pages || 1
-
-  // Update facets when new search result arrives
-  useEffect(() => {
-    if (searchResult?.facets) setFacets(searchResult.facets)
-  }, [searchResult])
+  const facets = searchResult?.facets || null
 
   // Suggestions state
   const [suggestions, setSuggestions] = useState({ brands: [], products: [] })
@@ -90,21 +113,6 @@ export default function ProductBrowser({ onOpenProduct, onToggleWishlist, isWish
 
   // Mobile filters panel toggle
   const [filtersOpen, setFiltersOpen] = useState(false)
-
-  // Sync state with URL params on first mount
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('q')) setQ(params.get('q'))
-    if (params.get('categoryId')) setCategoryId(Number(params.get('categoryId')))
-    if (params.getAll('brand').length) setSelectedBrands(params.getAll('brand'))
-    if (params.getAll('size').length) setSelectedSizes(params.getAll('size'))
-    if (params.getAll('colour').length) setSelectedColours(params.getAll('colour'))
-    if (params.get('minPrice')) setMinPrice(params.get('minPrice'))
-    if (params.get('maxPrice')) setMaxPrice(params.get('maxPrice'))
-    if (params.get('inStock') === 'true') setInStock(true)
-    if (params.get('minRating')) setMinRating(Number(params.get('minRating')))
-    if (params.get('sort')) setSort(params.get('sort'))
-  }, [])
 
   // Update URL params
   useEffect(() => {
@@ -637,8 +645,19 @@ export default function ProductBrowser({ onOpenProduct, onToggleWishlist, isWish
             </div>
           )}
 
+          {/* Error State */}
+          {!loading && isError && (
+            <div className="text-center py-16 border border-red-900/50 bg-red-950/20 rounded-2xl space-y-3">
+              <p className="font-serif text-lg text-white">Unable to Load Catalog</p>
+              <p className="text-xs text-neutral-300 font-mono max-w-sm mx-auto">
+                The catalog service could not be reached. Please check that the API server is
+                running and try again.
+              </p>
+            </div>
+          )}
+
           {/* Empty State */}
-          {!loading && products.length === 0 && (
+          {!loading && !isError && products.length === 0 && (
             <div className="text-center py-24 border border-dashed border-neutral-800 rounded-2xl space-y-3">
               <p className="font-serif text-lg text-white">No Archive Matches</p>
               <p className="text-xs text-neutral-400 font-mono max-w-sm mx-auto">

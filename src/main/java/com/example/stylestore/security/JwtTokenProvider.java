@@ -14,18 +14,32 @@ import java.util.Date;
 @Component
 public class JwtTokenProvider {
 
+    private static final int MIN_SECRET_BYTES = 32;
+    private static final String RETIRED_REPO_DEFAULT_SECRET =
+            "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+
     private final SecretKey secretKey;
     private final long expirationMs;
 
     public JwtTokenProvider(
-            @Value("${app.jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}") String secret,
+            @Value("${app.jwt.secret:}") String secret,
             @Value("${app.jwt.expiration-ms:86400000}") long expirationMs) {
-        byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
-        if (keyBytes.length < 32) {
-            // Ensure minimum 256-bit key length
-            byte[] padded = new byte[32];
-            System.arraycopy(keyBytes, 0, padded, 0, Math.min(keyBytes.length, 32));
-            keyBytes = padded;
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("JWT secret (app.jwt.secret / JWT_SECRET) must be configured and non-blank");
+        }
+        String trimmed = secret.trim();
+        String lower = trimmed.toLowerCase();
+        if (RETIRED_REPO_DEFAULT_SECRET.equalsIgnoreCase(trimmed)
+                || lower.contains("replace-with")
+                || lower.contains("change-me")
+                || lower.contains("change_me")
+                || lower.equals("secret")
+                || lower.equals("changeme")) {
+            throw new IllegalStateException("JWT secret must not use a placeholder or retired default value");
+        }
+        byte[] keyBytes = trimmed.getBytes(StandardCharsets.UTF_8);
+        if (keyBytes.length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException("JWT secret must be at least 32 bytes (256 bits); weak/short secrets are rejected");
         }
         this.secretKey = Keys.hmacShaKeyFor(keyBytes);
         this.expirationMs = expirationMs;

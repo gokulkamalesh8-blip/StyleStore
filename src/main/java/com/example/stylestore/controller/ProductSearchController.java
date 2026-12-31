@@ -10,7 +10,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/products/search")
-@CrossOrigin(origins = "*")
 public class ProductSearchController {
 
     private final ProductSearchService searchService;

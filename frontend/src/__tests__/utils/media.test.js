@@ -26,4 +26,13 @@ describe('getResponsiveImageProps', () => {
     expect(props.srcSet).toBeUndefined()
     expect(props.loading).toBe('lazy')
   })
+
+  it('generates WebP srcSet for Unsplash URLs', () => {
+    const url =
+      'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=900&q=80'
+    const props = getResponsiveImageProps(url)
+    expect(props.src).toContain('fm=webp&w=800')
+    expect(props.srcSet).toContain('400w')
+    expect(props.srcSet).toContain('1200w')
+  })
 })

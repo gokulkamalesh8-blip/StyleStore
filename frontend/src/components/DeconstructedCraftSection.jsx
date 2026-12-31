@@ -1,5 +1,4 @@
-import React, { useState } from 'react'
-import { Sparkles, Layers, Scissors, Feather, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
 
 export default function DeconstructedCraftSection() {
   const [activeTab, setActiveTab] = useState(0)

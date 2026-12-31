@@ -1,5 +1,5 @@
 // src/components/CheckoutModal.jsx
-import React, { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   X,
   Truck,
@@ -11,6 +11,7 @@ import {
   UserCheck,
 } from 'lucide-react'
 import { api } from '../lib/api'
+import { saveGuestOrderToken } from '../lib/guestOrderToken'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useModalFocusTrap } from '../lib/useModalFocusTrap'
@@ -44,25 +45,33 @@ export default function CheckoutModal({
 
   useEffect(() => {
     if (!isOpen) return
-    setCouponError('')
-    setPinError('')
-    if (user) {
-      setCustomerName(user.name || '')
-      setPhoneNumber(user.phone || '')
-      api('/api/me/addresses')
-        .then(addrs => {
-          setAddresses(addrs || [])
-          const def = addrs?.find(a => a.isDefault) || addrs?.[0]
-          if (def) {
-            setCustomerName(def.fullName || user.name)
-            setPhoneNumber(def.phone || user.phone)
-            setPinCode(def.postalCode || '')
-            setDeliveryAddress(
-              `${def.streetAddress}, ${def.city}, ${def.state} - ${def.postalCode}`
-            )
-          }
-        })
-        .catch(() => {})
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
+      setCouponError('')
+      setPinError('')
+      if (user) {
+        setCustomerName(user.name || '')
+        setPhoneNumber(user.phone || '')
+        api('/api/me/addresses')
+          .then(addrs => {
+            if (!active) return
+            setAddresses(addrs || [])
+            const def = addrs?.find(a => a.isDefault) || addrs?.[0]
+            if (def) {
+              setCustomerName(def.fullName || user.name)
+              setPhoneNumber(def.phone || user.phone)
+              setPinCode(def.postalCode || '')
+              setDeliveryAddress(
+                `${def.streetAddress}, ${def.city}, ${def.state} - ${def.postalCode}`
+              )
+            }
+          })
+          .catch(() => {})
+      }
+    })
+    return () => {
+      active = false
     }
   }, [isOpen, user])
 
@@ -154,10 +163,41 @@ export default function CheckoutModal({
         })),
       }
 
+      const payloadSignature = JSON.stringify(payload)
+      let idempotencyKey = null
+      try {
+        const stored = JSON.parse(
+          sessionStorage.getItem('stylestore_checkout_idempotency') || 'null'
+        )
+        if (stored?.key && stored?.signature === payloadSignature) {
+          idempotencyKey = stored.key
+        } else {
+          idempotencyKey =
+            typeof crypto !== 'undefined' && crypto.randomUUID
+              ? crypto.randomUUID()
+              : `chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+          sessionStorage.setItem(
+            'stylestore_checkout_idempotency',
+            JSON.stringify({ key: idempotencyKey, signature: payloadSignature })
+          )
+        }
+      } catch {
+        idempotencyKey = `chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+      }
+
       const orderData = await api('/api/orders/checkout', {
         method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
         body: payload,
       })
+
+      try {
+        sessionStorage.removeItem('stylestore_checkout_idempotency')
+      } catch {
+        // Ignore storage errors
+      }
+
+      saveGuestOrderToken(orderData.id || orderData.orderId, orderData.guestAccessToken)
 
       onClose()
 
@@ -171,7 +211,13 @@ export default function CheckoutModal({
         onOrderSuccess(orderData)
       }
     } catch (err) {
-      setErrorMessage(err.message || 'Unable to place order at this moment.')
+      if (err?.status === 409) {
+        setErrorMessage(
+          'This checkout request is already being processed or conflicts with a previous attempt. Please refresh or start a new order.'
+        )
+      } else {
+        setErrorMessage(err.message || 'Unable to place order at this moment.')
+      }
     } finally {
       setLoading(false)
     }

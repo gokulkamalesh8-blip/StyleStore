@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -52,6 +53,16 @@ public class AuthController {
                 .build();
     }
 
+    private ResponseCookie buildClearCsrfCookie() {
+        return ResponseCookie.from("XSRF-TOKEN", "")
+                .httpOnly(false)
+                .secure(secureCookie)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
+    }
+
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(
             @Valid @RequestBody RegisterRequest req,
@@ -68,7 +79,6 @@ public class AuthController {
                 "New patron registered successfully"
         );
         return ResponseEntity.status(HttpStatus.CREATED)
-                .header(HttpHeaders.SET_COOKIE, buildJwtCookie(res.token(), 86400).toString())
                 .body(res);
     }
 
@@ -113,7 +123,10 @@ public class AuthController {
             );
             return ResponseEntity.ok()
                     .header(HttpHeaders.SET_COOKIE, buildJwtCookie(response.token(), 86400).toString())
+                    .header(HttpHeaders.SET_COOKIE, buildClearCsrfCookie().toString())
                     .body(response);
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             rateLimiter.recordFailure(clientIp);
             auditService.recordEvent(
@@ -136,6 +149,20 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Email verified successfully"));
     }
 
+    @PostMapping("/resend-verification")
+    public ResponseEntity<Map<String, String>> resendVerification(
+            @Valid @RequestBody ForgotPasswordRequest req,
+            HttpServletRequest httpReq) {
+        String rateKey = "resend:" + httpReq.getRemoteAddr();
+        if (rateLimiter.isBlocked(rateKey)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("message", "Too many verification email requests. Please wait before trying again."));
+        }
+        rateLimiter.recordFailure(rateKey);
+        authService.resendVerification(req.email());
+        return ResponseEntity.ok(Map.of("message", "If an unverified account exists, a verification email has been sent."));
+    }
+
     @PostMapping("/forgot-password")
     public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
         authService.forgotPassword(req.email());
@@ -152,7 +179,13 @@ public class AuthController {
     public ResponseEntity<Map<String, String>> logout() {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildJwtCookie("", 0).toString())
+                .header(HttpHeaders.SET_COOKIE, buildClearCsrfCookie().toString())
                 .body(Map.of("message", "Signed out successfully"));
+    }
+
+    @GetMapping("/csrf")
+    public ResponseEntity<Void> csrf(CsrfToken csrfToken) {
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me")

@@ -1,20 +1,5 @@
-import React, { useState, useEffect } from 'react'
-import {
-  X,
-  Store,
-  DollarSign,
-  Package,
-  ShoppingBag,
-  TrendingUp,
-  Percent,
-  CheckCircle,
-  Plus,
-  Edit2,
-  RotateCcw,
-  RefreshCw,
-  ShieldCheck,
-  AlertCircle,
-} from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { X, Store, Plus, Edit2 } from 'lucide-react'
 import { api } from '../lib/api'
 
 export default function SellerDashboardModal({ isOpen, onClose }) {
@@ -24,7 +9,6 @@ export default function SellerDashboardModal({ isOpen, onClose }) {
   const [orders, setOrders] = useState([])
   const [returns, setReturns] = useState([])
   const [profile, setProfile] = useState(null)
-  const [loading, setLoading] = useState(false)
   const [statusMessage, setStatusMessage] = useState('')
 
   // Add Product form state
@@ -43,16 +27,7 @@ export default function SellerDashboardModal({ isOpen, onClose }) {
   // Quick edit price & stock modal state
   const [editProduct, setEditProduct] = useState(null)
 
-  useEffect(() => {
-    if (isOpen) {
-      loadSellerData()
-    }
-  }, [isOpen])
-
-  if (!isOpen) return null
-
   const loadSellerData = async () => {
-    setLoading(true)
     try {
       const [anData, prodData, ordData, retData, profData] = await Promise.allSettled([
         api('/api/seller/analytics').catch(() => null),
@@ -67,10 +42,23 @@ export default function SellerDashboardModal({ isOpen, onClose }) {
       if (ordData.value) setOrders(Array.isArray(ordData.value) ? ordData.value : [])
       if (retData.value) setReturns(Array.isArray(retData.value) ? retData.value : [])
       if (profData.value) setProfile(profData.value)
-    } finally {
-      setLoading(false)
+    } catch {
+      // ignore load errors
     }
   }
+
+  useEffect(() => {
+    if (!isOpen) return
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) loadSellerData()
+    })
+    return () => {
+      active = false
+    }
+  }, [isOpen])
+
+  if (!isOpen) return null
 
   const handleAddProduct = async e => {
     e.preventDefault()

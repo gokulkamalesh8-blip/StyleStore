@@ -14,6 +14,7 @@ public class OrderResponseDto {
     private BigDecimal totalAmount;
     private String status;
     private LocalDateTime orderDate;
+    private String guestAccessToken;
 
     public OrderResponseDto() {
     }
@@ -61,4 +62,6 @@ public class OrderResponseDto {
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public LocalDateTime getOrderDate() { return orderDate; }
+    public String getGuestAccessToken() { return guestAccessToken; }
+    public void setGuestAccessToken(String guestAccessToken) { this.guestAccessToken = guestAccessToken; }
 }

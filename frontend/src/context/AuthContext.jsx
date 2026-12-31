@@ -1,5 +1,5 @@
 // src/context/AuthContext.jsx
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useContext, useState, useEffect } from 'react'
 import { api } from '../lib/api'
 
 const AuthContext = createContext(null)
@@ -39,8 +39,11 @@ export function AuthProvider({ children }) {
       method: 'POST',
       body: { name, email, password },
     })
-    setUser(res.user)
-    return res.user
+    if (res?.token && res?.user) {
+      setUser(res.user)
+      return res.user
+    }
+    return { pendingVerification: true, user: res?.user || null }
   }
 
   const logout = async () => {

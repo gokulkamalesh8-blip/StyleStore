@@ -1,5 +1,5 @@
 // src/components/AuthModal.jsx
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Mail, Lock, User, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -28,7 +28,14 @@ export default function AuthModal({ open, onClose }) {
         await login(email, password)
         onClose()
       } else if (tab === 'register') {
-        await register(name, email, password)
+        const regResult = await register(name, email, password)
+        if (regResult?.pendingVerification) {
+          setSuccessMessage(
+            'Account created! Please check your email to verify your account before signing in.'
+          )
+          setTab('login')
+          return
+        }
         onClose()
       } else if (tab === 'forgot') {
         await api('/api/auth/forgot-password', {

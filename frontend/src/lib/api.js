@@ -16,11 +16,55 @@ export function setAuthToken() {
   // No-op: HttpOnly cookie is set/cleared by /api/auth/login and /api/auth/logout
 }
 
-export async function api(endpoint, options = {}) {
-  const { auth = true, headers = {}, body, ...customConfig } = options
+export function getCsrfTokenFromCookie() {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return null
+  }
+  const cookies = document.cookie.split(';')
+  for (const cookie of cookies) {
+    const [rawName, ...rest] = cookie.split('=')
+    if (rawName && rawName.trim() === 'XSRF-TOKEN') {
+      const value = rest.join('=').trim()
+      return value ? decodeURIComponent(value) : null
+    }
+  }
+  return null
+}
 
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+let csrfBootstrapPromise = null
+
+async function ensureCsrfToken() {
+  const existing = getCsrfTokenFromCookie()
+  if (existing) {
+    return existing
+  }
+  if (!csrfBootstrapPromise) {
+    csrfBootstrapPromise = fetch(`${API_BASE}/api/auth/csrf`, {
+      method: 'GET',
+      credentials: 'include',
+    })
+      .then(res => {
+        if (!res.ok) {
+          throw new Error('Failed to initialize CSRF token')
+        }
+      })
+      .finally(() => {
+        csrfBootstrapPromise = null
+      })
+  }
+  await csrfBootstrapPromise
+  return getCsrfTokenFromCookie()
+}
+
+export async function api(endpoint, options = {}) {
+  const { headers = {}, body, ...customConfig } = options
+  delete customConfig.auth
+
+  const method = (options.method || (body ? 'POST' : 'GET')).toUpperCase()
   const config = {
-    method: options.method || (body ? 'POST' : 'GET'),
+    method,
     credentials: 'include', // Send HttpOnly JWT cookie on every request
     headers: {
       'Content-Type': 'application/json',
@@ -37,6 +81,15 @@ export async function api(endpoint, options = {}) {
   }
 
   const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`
+  const isCsrfEndpoint = endpoint === '/api/auth/csrf' || url.endsWith('/api/auth/csrf')
+
+  if (MUTATING_METHODS.has(method) && !isCsrfEndpoint) {
+    await ensureCsrfToken()
+    const csrfToken = getCsrfTokenFromCookie()
+    if (csrfToken) {
+      config.headers['X-XSRF-TOKEN'] = csrfToken
+    }
+  }
 
   const response = await fetch(url, config)
 

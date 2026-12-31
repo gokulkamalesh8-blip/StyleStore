@@ -21,7 +21,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/me")
-@CrossOrigin(origins = "*")
 public class CustomerDashboardController {
 
     private final CustomerDashboardService dashboardService;

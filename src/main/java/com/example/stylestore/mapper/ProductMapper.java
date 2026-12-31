@@ -19,6 +19,8 @@ public interface ProductMapper {
     @Mapping(target = "inStock", ignore = true)
     @Mapping(target = "rating", ignore = true)
     @Mapping(target = "reviewCount", ignore = true)
+    @Mapping(target = "galleryImages", ignore = true)
+    @Mapping(target = "images", ignore = true)
     ProductResponseDto toDto(Product product);
 
     ProductVariantDto toVariantDto(ProductVariant variant);

@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/payments")
-@CrossOrigin(origins = "*")
 public class PaymentController {
 
     private final PaymentService paymentService;
@@ -55,8 +54,9 @@ public class PaymentController {
     @PostMapping("/webhook")
     public ResponseEntity<String> handleWebhook(
             @RequestHeader(value = "X-Razorpay-Signature", required = false) String signature,
+            @RequestHeader(value = "X-Razorpay-Event-Id", required = false) String eventId,
             @RequestBody String rawPayload) {
-        paymentService.handleWebhook(rawPayload, signature);
+        paymentService.handleWebhook(rawPayload, signature, eventId);
         return ResponseEntity.ok("OK");
     }
 }

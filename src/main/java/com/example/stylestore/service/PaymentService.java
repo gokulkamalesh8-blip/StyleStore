@@ -6,13 +6,19 @@ import com.example.stylestore.entity.Payment;
 import com.example.stylestore.entity.PaymentEvent;
 import com.example.stylestore.entity.User;
 import com.example.stylestore.exception.ResourceNotFoundException;
+import com.example.stylestore.exception.RetryableWebhookException;
 import com.example.stylestore.repository.CustomerOrderRepository;
 import com.example.stylestore.repository.PaymentEventRepository;
 import com.example.stylestore.repository.PaymentRepository;
 import com.example.stylestore.repository.UserRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +27,7 @@ import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -28,11 +35,18 @@ import java.util.stream.Collectors;
 public class PaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
+    private static final int MAX_EVENT_ID_LENGTH = 255;
+    private static final Set<String> TERMINAL_PAYMENT_STATUSES = Set.of(
+            "PAID", "REFUNDED", "PARTIALLY_REFUNDED", "COD_COLLECTED"
+    );
 
     private final PaymentRepository paymentRepository;
     private final CustomerOrderRepository orderRepository;
     private final UserRepository userRepository;
     private final PaymentEventRepository paymentEventRepository;
+    private final PaymentEventClaimer paymentEventClaimer;
+    private final Environment environment;
+    private final ObjectMapper objectMapper;
 
     @Value("${app.payments.razorpay.key-id:}")
     private String razorpayKeyId;
@@ -46,15 +60,30 @@ public class PaymentService {
     @Value("${app.payments.cod.max-amount:50000}")
     private BigDecimal codMaxAmount;
 
+    @Autowired
+    public PaymentService(
+            PaymentRepository paymentRepository,
+            CustomerOrderRepository orderRepository,
+            UserRepository userRepository,
+            PaymentEventRepository paymentEventRepository,
+            PaymentEventClaimer paymentEventClaimer,
+            Environment environment,
+            ObjectMapper objectMapper) {
+        this.paymentRepository = paymentRepository;
+        this.orderRepository = orderRepository;
+        this.userRepository = userRepository;
+        this.paymentEventRepository = paymentEventRepository;
+        this.paymentEventClaimer = paymentEventClaimer;
+        this.environment = environment;
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
+    }
+
     public PaymentService(
             PaymentRepository paymentRepository,
             CustomerOrderRepository orderRepository,
             UserRepository userRepository,
             PaymentEventRepository paymentEventRepository) {
-        this.paymentRepository = paymentRepository;
-        this.orderRepository = orderRepository;
-        this.userRepository = userRepository;
-        this.paymentEventRepository = paymentEventRepository;
+        this(paymentRepository, orderRepository, userRepository, paymentEventRepository, null, null, new ObjectMapper());
     }
 
     public PaymentConfigResponse getConfig() {
@@ -117,6 +146,20 @@ public class PaymentService {
 
     @Transactional
     public VerifyPaymentResponse verifyPayment(Long userId, VerifyPaymentRequest req) {
+        if (req == null
+                || req.razorpayOrderId() == null || req.razorpayOrderId().isBlank()
+                || req.razorpayPaymentId() == null || req.razorpayPaymentId().isBlank()
+                || req.razorpaySignature() == null || req.razorpaySignature().isBlank()) {
+            throw new IllegalArgumentException("Missing required Razorpay payment verification fields");
+        }
+
+        if (razorpayKeySecret == null || razorpayKeySecret.isBlank()) {
+            if (isProdProfile()) {
+                throw new IllegalStateException("Razorpay key secret is not configured in production");
+            }
+            throw new IllegalStateException("Razorpay key secret is not configured");
+        }
+
         Payment payment = paymentRepository.findByRazorpayOrderId(req.razorpayOrderId())
                 .orElseThrow(() -> new ResourceNotFoundException("Payment attempt not found for order: " + req.razorpayOrderId()));
 
@@ -130,16 +173,10 @@ public class PaymentService {
             return new VerifyPaymentResponse("PAID", "Order payment already verified", order.getId(), payment.getAmount());
         }
 
-        // Verify Signature
-        boolean signatureValid = false;
-        if (razorpayKeySecret != null && !razorpayKeySecret.isBlank()) {
-            String payload = req.razorpayOrderId() + "|" + req.razorpayPaymentId();
-            String expected = calculateHmacSha256(payload, razorpayKeySecret);
-            signatureValid = constantTimeEquals(expected, req.razorpaySignature());
-        } else {
-            // Development / Test mode without keys: simulate success for valid formats
-            signatureValid = req.razorpaySignature() != null && !req.razorpaySignature().isBlank();
-        }
+        // Verify cryptographic HMAC SHA-256 signature
+        String payload = req.razorpayOrderId() + "|" + req.razorpayPaymentId();
+        String expected = calculateHmacSha256(payload, razorpayKeySecret);
+        boolean signatureValid = constantTimeEquals(expected, req.razorpaySignature());
 
         if (!signatureValid) {
             payment.setStatus("FAILED");
@@ -227,23 +264,149 @@ public class PaymentService {
     }
 
     @Transactional
-    public void handleWebhook(String rawPayload, String signature) {
-        if (razorpayWebhookSecret != null && !razorpayWebhookSecret.isBlank()) {
-            String expected = calculateHmacSha256(rawPayload, razorpayWebhookSecret);
-            if (!constantTimeEquals(expected, signature)) {
-                log.warn("Invalid Razorpay webhook signature");
-                throw new IllegalArgumentException("Invalid webhook signature");
+    public void handleWebhook(String rawPayload, String signature, String eventId) {
+        if (razorpayWebhookSecret == null || razorpayWebhookSecret.isBlank()) {
+            if (isProdProfile()) {
+                throw new IllegalStateException("Razorpay webhook secret is not configured in production");
             }
+            throw new IllegalStateException("Razorpay webhook secret is not configured");
         }
 
-        // Webhooks are processed idempotently
-        String eventId = "evt_" + UUID.randomUUID().toString();
-        if (paymentEventRepository.existsByEventId(eventId)) {
+        if (rawPayload == null || rawPayload.isBlank()) {
+            throw new IllegalArgumentException("Empty webhook payload");
+        }
+
+        if (signature == null || signature.isBlank()) {
+            throw new IllegalArgumentException("Missing webhook signature");
+        }
+
+        String expected = calculateHmacSha256(rawPayload, razorpayWebhookSecret);
+        if (!constantTimeEquals(expected, signature)) {
+            log.warn("Invalid Razorpay webhook signature");
+            throw new IllegalArgumentException("Invalid webhook signature");
+        }
+
+        if (eventId == null || eventId.isBlank()) {
+            throw new IllegalArgumentException("Missing X-Razorpay-Event-Id header");
+        }
+        if (eventId.length() > MAX_EVENT_ID_LENGTH) {
+            throw new IllegalArgumentException("X-Razorpay-Event-Id exceeds maximum length of " + MAX_EVENT_ID_LENGTH);
+        }
+
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(rawPayload);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Malformed webhook JSON payload");
+        }
+
+        String eventType = root.path("event").asText("");
+        if (eventType.isBlank()) {
+            throw new IllegalArgumentException("Missing event type in webhook payload");
+        }
+
+        // F-W01: Atomically claim event via JDBC savepoint (returns false ONLY on MySQL error 1062)
+        boolean claimed = paymentEventClaimer != null
+                ? paymentEventClaimer.tryClaimEvent(eventId, eventType, rawPayload)
+                : paymentEventRepository.insertIgnore(eventId, eventType, rawPayload, LocalDateTime.now()) == 1;
+        if (!claimed) {
+            log.info("Duplicate webhook event ignored: {}", eventId);
             return;
         }
 
-        paymentEventRepository.save(new PaymentEvent(eventId, "payment.captured", rawPayload));
-        log.info("Handled webhook event: {}", eventId);
+        if (!"payment.captured".equals(eventType) && !"payment.failed".equals(eventType)) {
+            log.info("Ignoring unsupported Razorpay webhook event type: {}", eventType);
+            return;
+        }
+
+        JsonNode entity = root.path("payload").path("payment").path("entity");
+        String razorpayOrderId = entity.path("order_id").asText("");
+        String razorpayPaymentId = entity.path("id").asText("");
+
+        Payment payment = null;
+        if (!razorpayOrderId.isBlank()) {
+            payment = paymentRepository.findByRazorpayOrderId(razorpayOrderId).orElse(null);
+        }
+        if (payment == null && !razorpayPaymentId.isBlank()) {
+            payment = paymentRepository.findByRazorpayPaymentId(razorpayPaymentId).orElse(null);
+        }
+
+        // F-W04: Roll back event insert for unmatched supported lifecycle events so Razorpay retries (HTTP 503)
+        if (payment == null) {
+            throw new RetryableWebhookException("Payment record not found yet for webhook event " + eventId);
+        }
+
+        CustomerOrder order = payment.getOrder();
+
+        // F-W03: Protect terminal payment statuses BEFORE mismatch checks or state updates
+        String currentPaymentStatus = payment.getStatus() != null ? payment.getStatus().toUpperCase() : "";
+        if (TERMINAL_PAYMENT_STATUSES.contains(currentPaymentStatus)) {
+            log.info("Ignoring {} webhook {} for payment in terminal state {}", eventType, eventId, currentPaymentStatus);
+            return;
+        }
+
+        if ("payment.captured".equals(eventType)) {
+            // F-W02: Require valid positive integer amount (paise) and non-empty currency
+            if (!entity.hasNonNull("amount")
+                    || !entity.get("amount").isIntegralNumber()
+                    || !entity.get("amount").canConvertToLong()
+                    || entity.get("amount").asLong() <= 0) {
+                markNeedsReview(payment, "Webhook missing or invalid payment amount");
+                return;
+            }
+            if (!entity.hasNonNull("currency") || entity.get("currency").asText("").isBlank()) {
+                markNeedsReview(payment, "Webhook missing payment currency");
+                return;
+            }
+
+            BigDecimal webhookAmount = BigDecimal.valueOf(entity.get("amount").asLong(), 2);
+            if (webhookAmount.compareTo(payment.getAmount()) != 0
+                    || webhookAmount.compareTo(order.getTotalAmount()) != 0) {
+                markNeedsReview(payment, "Webhook amount mismatch");
+                return;
+            }
+
+            String currency = entity.get("currency").asText("");
+            String expectedCurrency = payment.getCurrency() != null ? payment.getCurrency() : "INR";
+            if (!expectedCurrency.equalsIgnoreCase(currency)) {
+                markNeedsReview(payment, "Webhook currency mismatch");
+                return;
+            }
+
+            payment.setStatus("PAID");
+            if (!razorpayPaymentId.isBlank()) {
+                payment.setRazorpayPaymentId(razorpayPaymentId);
+            }
+            paymentRepository.save(payment);
+
+            order.setStatus("CONFIRMED");
+            order.setPaymentStatus("PAID");
+            order.setPaymentMethod(payment.getMethod());
+            orderRepository.save(order);
+        } else if ("payment.failed".equals(eventType)) {
+            payment.setStatus("FAILED");
+            if (!razorpayPaymentId.isBlank()) {
+                payment.setRazorpayPaymentId(razorpayPaymentId);
+            }
+            paymentRepository.save(payment);
+
+            String currentOrderPaymentStatus = order.getPaymentStatus() != null ? order.getPaymentStatus().toUpperCase() : "";
+            if (!TERMINAL_PAYMENT_STATUSES.contains(currentOrderPaymentStatus)) {
+                order.setPaymentStatus("FAILED");
+                orderRepository.save(order);
+            }
+        }
+        log.info("Handled webhook event {} ({})", eventId, eventType);
+    }
+
+    private void markNeedsReview(Payment payment, String note) {
+        payment.setStatus("NEEDS_REVIEW");
+        payment.setAdminNote(note);
+        paymentRepository.save(payment);
+    }
+
+    private boolean isProdProfile() {
+        return environment != null && environment.acceptsProfiles(Profiles.of("prod"));
     }
 
     // Admin operations

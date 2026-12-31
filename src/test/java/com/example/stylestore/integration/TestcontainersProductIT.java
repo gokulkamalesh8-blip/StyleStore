@@ -43,6 +43,7 @@ class TestcontainersProductIT {
         registry.add("spring.datasource.password", mysql::getPassword);
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
         registry.add("spring.flyway.enabled", () -> "false");
+        registry.add("app.jwt.secret", () -> "stylestore-it-only-jwt-signing-key-do-not-use-in-prod-32b");
     }
 
     @Autowired MockMvc mvc;

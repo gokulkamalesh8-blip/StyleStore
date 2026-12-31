@@ -1,19 +1,12 @@
-﻿import React, { useState, useEffect } from 'react'
+﻿import { useState, useEffect } from 'react'
 import { API_BASE } from '../lib/api'
 import {
   X,
-  TrendingUp,
   Package,
   Users,
   ShoppingBag,
   DollarSign,
   RefreshCw,
-  CheckCircle,
-  Clock,
-  Truck,
-  ShieldAlert,
-  Sparkles,
-  Tag,
   RotateCcw,
   Store,
   AlertTriangle,
@@ -32,33 +25,20 @@ import {
   UserCheck,
 } from 'lucide-react'
 
-export default function AdminDashboardModal({ isOpen, onClose, products, onRefreshCatalog }) {
+export default function AdminDashboardModal({ isOpen, onClose, products }) {
   const [activeTab, setActiveTab] = useState('analytics') // 'analytics', 'orders', 'returns', 'inventory', 'coupons', 'security'
   const [orders, setOrders] = useState([])
   const [returns, setReturns] = useState([])
   const [analyticsData, setAnalyticsData] = useState(null)
-  const [loadingAnalytics, setLoadingAnalytics] = useState(false)
   const [statusMessage, setStatusMessage] = useState('')
 
   // Security tab state
-  const [securityOverview, setSecurityOverview] = useState(null)
   const [auditLogs, setAuditLogs] = useState([])
   const [backupStatus, setBackupStatus] = useState(null)
   const [loadingBackup, setLoadingBackup] = useState(false)
   const [loadingSecurity, setLoadingSecurity] = useState(false)
 
-  useEffect(() => {
-    if (!isOpen) return
-    fetchAnalytics()
-    fetchOrders()
-    fetchReturns()
-    fetchSecurity()
-  }, [isOpen])
-
-  if (!isOpen) return null
-
   const fetchAnalytics = async () => {
-    setLoadingAnalytics(true)
     try {
       const res = await fetch(`${API_BASE}/api/admin/analytics`, {
         credentials: 'include',
@@ -316,8 +296,6 @@ export default function AdminDashboardModal({ isOpen, onClose, products, onRefre
           },
         ],
       })
-    } finally {
-      setLoadingAnalytics(false)
     }
   }
 
@@ -344,13 +322,10 @@ export default function AdminDashboardModal({ isOpen, onClose, products, onRefre
   const fetchSecurity = async () => {
     setLoadingSecurity(true)
     try {
-      const [ovRes, logsRes] = await Promise.allSettled([
+      const [, logsRes] = await Promise.allSettled([
         fetch(`${API_BASE}/api/admin/security/overview`, { credentials: 'include' }),
         fetch(`${API_BASE}/api/admin/security/audit-logs`, { credentials: 'include' }),
       ])
-      if (ovRes.status === 'fulfilled' && ovRes.value?.ok) {
-        setSecurityOverview(await ovRes.value.json())
-      }
       if (logsRes.status === 'fulfilled' && logsRes.value?.ok) {
         setAuditLogs(await logsRes.value.json())
       }
@@ -359,6 +334,23 @@ export default function AdminDashboardModal({ isOpen, onClose, products, onRefre
       setLoadingSecurity(false)
     }
   }
+
+  useEffect(() => {
+    if (!isOpen) return
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
+      fetchAnalytics()
+      fetchOrders()
+      fetchReturns()
+      fetchSecurity()
+    })
+    return () => {
+      active = false
+    }
+  }, [isOpen])
+
+  if (!isOpen) return null
 
   const handleTriggerBackup = async () => {
     setLoadingBackup(true)

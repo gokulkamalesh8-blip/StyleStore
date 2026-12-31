@@ -1,8 +1,10 @@
 package com.example.stylestore.service;
 
+import com.example.stylestore.dto.ProductImageDto;
 import com.example.stylestore.dto.ProductResponseDto;
 import com.example.stylestore.dto.ProductVariantDto;
 import com.example.stylestore.entity.Product;
+import com.example.stylestore.entity.ProductImage;
 import com.example.stylestore.entity.ProductVariant;
 import com.example.stylestore.exception.ResourceNotFoundException;
 import com.example.stylestore.mapper.ProductMapper;
@@ -111,6 +113,23 @@ public class ProductService {
                 .sum();
         dto.setTotalStock(totalStock);
         dto.setInStock(totalStock > 0);
+
+        List<ProductImage> rawImages = product.getImages() != null ? product.getImages() : Collections.emptyList();
+        List<ProductImageDto> imageDtos = rawImages.stream()
+                .map(img -> new ProductImageDto(img.getId(), img.getImageUrl(), img.getViewType(), img.getSortOrder()))
+                .collect(Collectors.toList());
+        dto.setImages(imageDtos);
+
+        List<String> gallery = new java.util.ArrayList<>();
+        for (ProductImage img : rawImages) {
+            if (img.getImageUrl() != null && !img.getImageUrl().isBlank() && !gallery.contains(img.getImageUrl())) {
+                gallery.add(img.getImageUrl());
+            }
+        }
+        if (product.getImageUrl() != null && !product.getImageUrl().isBlank() && !gallery.contains(product.getImageUrl())) {
+            gallery.add(0, product.getImageUrl());
+        }
+        dto.setGalleryImages(gallery);
 
         if (product.getId() != null && reviewRepository != null) {
             Double avg = reviewRepository.getAverageRatingForProduct(product.getId());

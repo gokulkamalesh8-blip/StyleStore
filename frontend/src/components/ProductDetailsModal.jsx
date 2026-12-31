@@ -1,5 +1,7 @@
-import React, { useState, useRef } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { API_BASE, api } from '../lib/api'
+import { FALLBACK_IMAGE, getResponsiveImageProps } from '../lib/media'
 import { useModalFocusTrap } from '../lib/useModalFocusTrap'
 import {
   X,
@@ -14,7 +16,10 @@ import {
   Flag,
   CheckCircle,
   ZoomIn,
+  ZoomOut,
+  Maximize2,
   Bell,
+  ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
 
@@ -61,6 +66,10 @@ export default function ProductDetailsModal({
   const [reportSuccessId, setReportSuccessId] = useState(null)
   const [activeImageIdx, setActiveImageIdx] = useState(0)
   const [zoomed, setZoomed] = useState(false)
+  const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 })
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [mainImgLoaded, setMainImgLoaded] = useState(false)
+  const [failedImages, setFailedImages] = useState({})
   const [relatedProducts, setRelatedProducts] = useState([])
   const [alertEmail, setAlertEmail] = useState('')
   const [alertMsg, setAlertMsg] = useState('')
@@ -68,21 +77,27 @@ export default function ProductDetailsModal({
   const [pinEstimate, setPinEstimate] = useState(null)
   const [pinErr, setPinErr] = useState('')
 
-  const fetchReviews = () => {
+  const fetchReviews = useCallback(() => {
     if (!product?.id) return
     fetch(`${API_BASE}/api/products/${product.id}/reviews`)
       .then(res => res.json())
       .then(setReviewsData)
       .catch(() => {})
-  }
+  }, [product])
 
-  React.useEffect(() => {
-    if (product?.id) {
+  useEffect(() => {
+    if (!product?.id) return
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
       setSelectedSize(product.availableSizes?.[0] || '')
       setSelectedColor(product.availableColors?.[0] || '')
       setQuantity(1)
       setActiveImageIdx(0)
       setZoomed(false)
+      setLightboxOpen(false)
+      setMainImgLoaded(false)
+      setFailedImages({})
       setAlertMsg('')
       setPinEstimate(null)
       setPinErr('')
@@ -90,8 +105,12 @@ export default function ProductDetailsModal({
 
       // Fetch related products in the same category
       api(`/api/products/${product.id}/related`, { auth: false })
-        .then(data => setRelatedProducts(Array.isArray(data) ? data : []))
-        .catch(() => setRelatedProducts([]))
+        .then(data => {
+          if (active) setRelatedProducts(Array.isArray(data) ? data : [])
+        })
+        .catch(() => {
+          if (active) setRelatedProducts([])
+        })
 
       // Record in Recently Viewed (localStorage, max 6)
       try {
@@ -112,16 +131,74 @@ export default function ProductDetailsModal({
       } catch {
         // ignore storage errors
       }
+    })
+    return () => {
+      active = false
     }
-  }, [product?.id])
+  }, [product, fetchReviews])
+
+  const VIEW_LABELS = {
+    FRONT: 'Front View',
+    SIDE: 'Side Profile',
+    DETAIL: 'Detail Close-up',
+    MODEL: 'On Model',
+    BACK: 'Back View',
+  }
+
+  const structuredImages =
+    Array.isArray(product?.images) && product.images.length > 0
+      ? product.images.map(img => ({
+          url: img.imageUrl,
+          label: VIEW_LABELS[img.viewType] || img.viewType || 'View',
+        }))
+      : [product?.imageUrl, ...(product?.galleryImages || [])]
+          .filter(Boolean)
+          .filter((url, idx, arr) => arr.indexOf(url) === idx)
+          .map((url, idx) => ({
+            url,
+            label:
+              ['Front View', 'Side Profile', 'Detail Close-up', 'On Model', 'Back View'][idx] ||
+              `View ${idx + 1}`,
+          }))
+
+  const displayedImages =
+    structuredImages.length > 0
+      ? structuredImages
+      : [{ url: FALLBACK_IMAGE, label: 'Default View' }]
+
+  const activeEntry = displayedImages[activeImageIdx] || displayedImages[0]
+  const activeUrl = failedImages[activeImageIdx] ? FALLBACK_IMAGE : activeEntry.url
+
+  const selectImage = idx => {
+    const wrapped = (idx + displayedImages.length) % displayedImages.length
+    setActiveImageIdx(wrapped)
+    setMainImgLoaded(false)
+    setZoomed(false)
+  }
+
+  useEffect(() => {
+    if (!product) return
+    const onKey = e => {
+      if (e.key === 'ArrowRight') {
+        const wrapped = (activeImageIdx + 1 + displayedImages.length) % displayedImages.length
+        setActiveImageIdx(wrapped)
+        setMainImgLoaded(false)
+        setZoomed(false)
+      } else if (e.key === 'ArrowLeft') {
+        const wrapped = (activeImageIdx - 1 + displayedImages.length) % displayedImages.length
+        setActiveImageIdx(wrapped)
+        setMainImgLoaded(false)
+        setZoomed(false)
+      } else if (e.key === 'Escape' && lightboxOpen) {
+        e.stopPropagation()
+        setLightboxOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [product, activeImageIdx, displayedImages.length, lightboxOpen])
 
   if (!product) return null
-
-  const galleryImages = [product.imageUrl, ...(product.galleryImages || [])].filter(Boolean)
-  const displayedImages =
-    galleryImages.length > 1
-      ? galleryImages
-      : [galleryImages[0], galleryImages[0], galleryImages[0]].filter(Boolean)
 
   const handleReportReview = async reviewId => {
     const reason = prompt(
@@ -214,7 +291,7 @@ export default function ProductDetailsModal({
     >
       <div
         ref={modalRef}
-        className="bg-[#0b0b0e] rounded-3xl max-w-4xl w-full shadow-[0_25px_60px_rgba(0,0,0,0.95)] relative border border-neutral-800 overflow-hidden my-auto max-h-[92vh] flex flex-col md:flex-row text-neutral-100"
+        className="bg-[#0b0b0e] rounded-3xl max-w-5xl w-full shadow-[0_25px_60px_rgba(0,0,0,0.95)] relative border border-neutral-800 overflow-hidden my-auto max-h-[94vh] flex flex-col md:flex-row text-neutral-100"
       >
         {/* Close Button */}
         <button
@@ -226,78 +303,221 @@ export default function ProductDetailsModal({
           <X className="w-5 h-5" />
         </button>
 
-        {/* Left Column: Image Gallery Showcase with Click-to-Zoom */}
-        <div className="md:w-1/2 bg-[#060608] relative p-6 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-neutral-900">
-          <div
-            onClick={() => setZoomed(z => !z)}
-            title={zoomed ? 'Click to reset zoom' : 'Click to zoom'}
-            className={`relative w-full aspect-[3/4] max-h-[420px] rounded-2xl overflow-hidden group ${
-              zoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
-            }`}
-          >
-            <div className="absolute inset-4 rounded-full bg-white/[0.04] blur-2xl pointer-events-none" />
-
-            <img
-              src={displayedImages[activeImageIdx] || product.imageUrl}
-              alt={`${product.name} view ${activeImageIdx + 1}`}
-              className={`w-full h-full object-cover object-center relative z-10 transition-transform duration-500 ${
-                zoomed ? 'scale-150' : 'scale-100'
-              }`}
-            />
-
-            <button
-              type="button"
-              aria-label="Toggle image zoom"
-              onClick={e => {
-                e.stopPropagation()
-                setZoomed(z => !z)
-              }}
-              className="absolute bottom-3 right-3 z-20 p-2 rounded-full bg-black/70 border border-neutral-700 text-neutral-300 hover:text-white"
-            >
-              <ZoomIn className="w-4 h-4" />
-            </button>
-
-            {isOutOfStock && (
-              <div className="absolute inset-0 z-20 bg-black/70 backdrop-blur-xs flex items-center justify-center">
-                <span className="px-4 py-1.5 bg-neutral-900 border border-neutral-700 text-neutral-300 font-mono text-xs uppercase tracking-widest rounded-full">
-                  Archived / Sold Out
-                </span>
+        {/* Left Column: Luxury Editorial Gallery (Thumbnails beside on Desktop, below on Mobile) */}
+        <div className="md:w-[54%] bg-[#060608] relative p-4 sm:p-6 flex flex-col justify-center border-b md:border-b-0 md:border-r border-neutral-900">
+          <div className="flex flex-col-reverse md:flex-row gap-3 items-stretch w-full">
+            {/* Desktop Vertical Thumbnail Strip (beside main image) */}
+            {displayedImages.length > 1 && (
+              <div
+                aria-label="Product angle thumbnails"
+                className="flex md:flex-col gap-2.5 overflow-x-auto md:overflow-y-auto md:max-h-[520px] pb-1 md:pb-0 md:pr-1 shrink-0 justify-start"
+              >
+                {displayedImages.map((imgObj, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    aria-label={`${imgObj.label} thumbnail`}
+                    onClick={() => selectImage(idx)}
+                    className={`relative w-14 h-18 md:w-16 md:h-20 shrink-0 rounded-xl overflow-hidden border transition-all duration-200 ${
+                      activeImageIdx === idx
+                        ? 'border-white ring-2 ring-white/30 scale-[1.03]'
+                        : 'border-neutral-800 opacity-55 hover:opacity-100 hover:border-neutral-600'
+                    }`}
+                  >
+                    <img
+                      src={failedImages[idx] ? FALLBACK_IMAGE : imgObj.url}
+                      alt={imgObj.label}
+                      loading="lazy"
+                      decoding="async"
+                      onError={() => setFailedImages(prev => ({ ...prev, [idx]: true }))}
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ))}
               </div>
             )}
+
+            {/* Main Product Image Stage */}
+            <div
+              onClick={() => setZoomed(z => !z)}
+              onMouseMove={e => {
+                if (!zoomed) return
+                const rect = e.currentTarget.getBoundingClientRect()
+                const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100))
+                const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100))
+                setZoomPos({ x, y })
+              }}
+              title={zoomed ? 'Click to reset zoom' : 'Click to inspect details'}
+              className={`relative flex-1 aspect-[3/4] max-h-[440px] md:max-h-[540px] rounded-2xl overflow-hidden group bg-neutral-900 ${
+                zoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
+              }`}
+            >
+              <div className="absolute inset-4 rounded-full bg-white/[0.04] blur-2xl pointer-events-none" />
+
+              {!mainImgLoaded && (
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-neutral-900 animate-pulse z-10"
+                />
+              )}
+
+              <AnimatePresence mode="wait">
+                <motion.img
+                  key={`${product.id}-${activeImageIdx}`}
+                  {...getResponsiveImageProps(activeUrl, '(max-width: 768px) 90vw, 48vw')}
+                  loading="eager"
+                  alt={`${product.name} — ${activeEntry.label}`}
+                  initial={{ opacity: 0.25, scale: 1.02 }}
+                  animate={{ opacity: mainImgLoaded ? 1 : 0, scale: zoomed ? 1.75 : 1 }}
+                  exit={{ opacity: 0.2 }}
+                  transition={{ duration: 0.28, ease: 'easeOut' }}
+                  style={{ transformOrigin: `${zoomPos.x}% ${zoomPos.y}%` }}
+                  onLoad={() => setMainImgLoaded(true)}
+                  onError={() => {
+                    setFailedImages(prev => ({ ...prev, [activeImageIdx]: true }))
+                    setMainImgLoaded(true)
+                  }}
+                  className="w-full h-full object-cover object-center relative z-10 select-none"
+                />
+              </AnimatePresence>
+
+              {/* Angle Label & Counter Pill */}
+              <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between pointer-events-none">
+                <span className="px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-neutral-700 text-[10px] font-mono uppercase tracking-wider text-neutral-200">
+                  {activeEntry.label}
+                </span>
+                {displayedImages.length > 1 && (
+                  <span className="px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-neutral-800 text-[10px] font-mono text-neutral-300">
+                    {activeImageIdx + 1} / {displayedImages.length}
+                  </span>
+                )}
+              </div>
+
+              {/* Prev / Next Navigation Arrows */}
+              {displayedImages.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous image"
+                    onClick={e => {
+                      e.stopPropagation()
+                      selectImage(activeImageIdx - 1)
+                    }}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2 rounded-full bg-black/70 border border-neutral-700 text-neutral-200 hover:bg-white hover:text-black transition-all opacity-80 md:opacity-0 md:group-hover:opacity-100"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next image"
+                    onClick={e => {
+                      e.stopPropagation()
+                      selectImage(activeImageIdx + 1)
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2 rounded-full bg-black/70 border border-neutral-700 text-neutral-200 hover:bg-white hover:text-black transition-all opacity-80 md:opacity-0 md:group-hover:opacity-100"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+
+              {/* Zoom & Enlarged Lightbox Controls */}
+              <div className="absolute bottom-3 right-3 z-20 flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label={zoomed ? 'Zoom out' : 'Zoom in'}
+                  onClick={e => {
+                    e.stopPropagation()
+                    setZoomed(z => !z)
+                  }}
+                  className="p-2 rounded-full bg-black/75 border border-neutral-700 text-neutral-200 hover:text-white hover:border-white transition-colors"
+                >
+                  {zoomed ? <ZoomOut className="w-4 h-4" /> : <ZoomIn className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Open enlarged view"
+                  onClick={e => {
+                    e.stopPropagation()
+                    setLightboxOpen(true)
+                  }}
+                  className="p-2 rounded-full bg-black/75 border border-neutral-700 text-neutral-200 hover:text-white hover:border-white transition-colors"
+                >
+                  <Maximize2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              {isOutOfStock && (
+                <div className="absolute inset-0 z-20 bg-black/70 backdrop-blur-xs flex items-center justify-center">
+                  <span className="px-4 py-1.5 bg-neutral-900 border border-neutral-700 text-neutral-300 font-mono text-xs uppercase tracking-widest rounded-full">
+                    Archived / Sold Out
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Thumbnail Strip */}
-          {displayedImages.length > 1 && (
-            <div className="mt-3 flex items-center gap-2">
-              {displayedImages.map((imgUrl, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  aria-label={`View image ${idx + 1}`}
-                  onClick={() => {
-                    setActiveImageIdx(idx)
-                    setZoomed(false)
-                  }}
-                  className={`w-12 h-14 rounded-lg overflow-hidden border transition-all ${
-                    activeImageIdx === idx
-                      ? 'border-white ring-1 ring-white/40'
-                      : 'border-neutral-800 opacity-60 hover:opacity-100'
-                  }`}
-                >
-                  <img src={imgUrl} alt="" className="w-full h-full object-cover" />
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="mt-4 flex items-center justify-between w-full px-2 text-[10px] font-mono tracking-widest uppercase text-neutral-500">
+          <div className="mt-4 flex items-center justify-between w-full px-1 text-[10px] font-mono tracking-widest uppercase text-neutral-500">
             <span>SKU: {currentVariant?.sku || 'REGENT-001'}</span>
-            <span>Artisanal 360gsm Pique</span>
+            <span>Click image to zoom · Arrows to browse</span>
           </div>
         </div>
 
+        {/* Enlarged Full-Screen Lightbox */}
+        {lightboxOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Enlarged product image viewer"
+            onClick={() => setLightboxOpen(false)}
+            className="fixed inset-0 z-[70] bg-black/95 backdrop-blur-lg flex flex-col items-center justify-center p-4 sm:p-8"
+          >
+            <button
+              type="button"
+              aria-label="Close enlarged view"
+              onClick={() => setLightboxOpen(false)}
+              className="absolute top-5 right-5 p-2.5 rounded-full bg-neutral-900 border border-neutral-700 text-white hover:bg-white hover:text-black transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <div
+              onClick={e => e.stopPropagation()}
+              className="relative max-w-3xl w-full max-h-[82vh] flex items-center justify-center"
+            >
+              <img
+                src={activeUrl}
+                alt={`${product.name} enlarged — ${activeEntry.label}`}
+                className="max-h-[80vh] w-auto object-contain rounded-2xl border border-neutral-800 shadow-2xl"
+              />
+              {displayedImages.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous enlarged image"
+                    onClick={() => selectImage(activeImageIdx - 1)}
+                    className="absolute left-2 sm:-left-12 p-3 rounded-full bg-neutral-900/90 border border-neutral-700 text-white hover:bg-white hover:text-black transition-colors"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next enlarged image"
+                    onClick={() => selectImage(activeImageIdx + 1)}
+                    className="absolute right-2 sm:-right-12 p-3 rounded-full bg-neutral-900/90 border border-neutral-700 text-white hover:bg-white hover:text-black transition-colors"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+            </div>
+            <p className="mt-4 text-xs font-mono uppercase tracking-widest text-neutral-300">
+              {product.name} · {activeEntry.label} ({activeImageIdx + 1} / {displayedImages.length})
+            </p>
+          </div>
+        )}
+
         {/* Right Column: Garment Details & Controls */}
-        <div className="md:w-1/2 p-6 sm:p-8 flex flex-col overflow-y-auto max-h-[500px] md:max-h-[90vh]">
+        <div className="md:w-[46%] p-6 sm:p-8 flex flex-col overflow-y-auto max-h-[520px] md:max-h-[92vh]">
           {/* Breadcrumbs */}
           <nav
             aria-label="Product breadcrumb"

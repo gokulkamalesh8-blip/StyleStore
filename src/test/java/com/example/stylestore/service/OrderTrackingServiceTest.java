@@ -97,14 +97,17 @@ class OrderTrackingServiceTest {
     }
 
     @Test
-    @DisplayName("searchTracking — finds by tracking number when numeric query misses")
+    @DisplayName("searchTracking — owner can find by tracking number when numeric query misses")
     void searchTracking_byTrackingNumber() {
         order.setTrackingNumber("STY-EXP-800101");
         when(orderRepository.findByTrackingNumber("STY-EXP-800101")).thenReturn(Optional.of(order));
 
-        OrderTrackingResponse res = orderTrackingService.searchTracking("sty-exp-800101");
+        OrderTrackingResponse res = orderTrackingService.searchTracking("sty-exp-800101", new AppUserDetails(owner), null);
 
         assertThat(res.trackingNumber()).isEqualTo("STY-EXP-800101");
+        assertThat(res.recipientPhone()).isNull();
+        assertThat(res.deliveryAddress()).isNull();
+        assertThat(res.paymentMethod()).isNull();
     }
 
     @Test
@@ -113,7 +116,7 @@ class OrderTrackingServiceTest {
         when(orderRepository.findById(999L)).thenReturn(Optional.empty());
         when(orderRepository.findByTrackingNumber("999")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderTrackingService.searchTracking("#999"))
+        assertThatThrownBy(() -> orderTrackingService.searchTracking("#999", null, null))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 

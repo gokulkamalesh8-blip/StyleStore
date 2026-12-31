@@ -1,63 +1,101 @@
 // src/components/OrderTrackingModal.jsx
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import {
-  X,
-  Search,
-  Package,
-  Truck,
-  CheckCircle2,
-  Clock,
-  ArrowRight,
-  MapPin,
-  Building2,
-  Copy,
-  Check,
-  ShieldCheck,
-  AlertCircle,
-  ExternalLink,
-} from 'lucide-react'
+import { X, Search, Package, Truck, MapPin, Copy, Check, AlertCircle } from 'lucide-react'
 import { api } from '../lib/api'
+import { useAuth } from '../context/AuthContext'
+import { getGuestOrderToken } from '../lib/guestOrderToken'
 
 export default function OrderTrackingModal({ open, onClose, initialOrderId }) {
+  const { user } = useAuth()
+  const isAuthenticated = Boolean(user)
   const [searchQuery, setSearchQuery] = useState(initialOrderId ? String(initialOrderId) : '')
   const [trackingData, setTrackingData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [copied, setCopied] = useState(false)
 
-  useEffect(() => {
-    if (!open) {
-      setTrackingData(null)
+  const loadTracking = useCallback(
+    async queryToSearch => {
+      const q = (queryToSearch || searchQuery || '').trim()
+      if (!q) {
+        setError('Please provide an Order ID or Tracking Number.')
+        return
+      }
+
+      if (!isAuthenticated) {
+        const numericMatch = q.match(/^#?(\d+)$/)
+        const orderId = numericMatch ? numericMatch[1] : null
+        const token = orderId ? getGuestOrderToken(orderId) : null
+        if (!token) {
+          setError(
+            'Guest tracking requires the original checkout session token, or sign in to view your order.'
+          )
+          setTrackingData(null)
+          return
+        }
+
+        setLoading(true)
+        setError(null)
+        try {
+          const data = await api(`/api/orders/track?query=${encodeURIComponent(q)}`, {
+            auth: false,
+            headers: { 'X-Guest-Token': token },
+          })
+          setTrackingData(data)
+        } catch (err) {
+          if (err?.status === 401 || err?.status === 403) {
+            setError(
+              'Guest tracking requires the original checkout session token, or sign in to view your order.'
+            )
+          } else {
+            setError(err.message || 'No tracking status found for this order.')
+          }
+          setTrackingData(null)
+        } finally {
+          setLoading(false)
+        }
+        return
+      }
+
+      setLoading(true)
       setError(null)
-      return
-    }
-    if (initialOrderId) {
-      setSearchQuery(String(initialOrderId))
-      loadTracking(String(initialOrderId))
-    }
-  }, [open, initialOrderId])
 
-  const loadTracking = async queryToSearch => {
-    const q = (queryToSearch || searchQuery || '').trim()
-    if (!q) {
-      setError('Please provide an Order ID or Tracking Number.')
-      return
-    }
+      try {
+        const data = await api(`/api/orders/track?query=${encodeURIComponent(q)}`)
+        setTrackingData(data)
+      } catch (err) {
+        if (err?.status === 401 || err?.status === 403) {
+          setError('Unable to verify access for this order. Please sign in again.')
+        } else {
+          setError(err.message || 'No tracking status found for this order.')
+        }
+        setTrackingData(null)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [searchQuery, isAuthenticated]
+  )
 
-    setLoading(true)
-    setError(null)
-
-    try {
-      const data = await api(`/api/orders/track?query=${encodeURIComponent(q)}`, { auth: false })
-      setTrackingData(data)
-    } catch (err) {
-      setError(err.message || 'No tracking status found for this order.')
-      setTrackingData(null)
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
+      if (!open) {
+        setTrackingData(null)
+        setError(null)
+        return
+      }
+      if (initialOrderId) {
+        setSearchQuery(String(initialOrderId))
+        loadTracking(String(initialOrderId))
+      }
+    })
+    return () => {
+      active = false
     }
-  }
+  }, [open, initialOrderId, loadTracking])
 
   const handleCopyTracking = () => {
     if (!trackingData?.trackingNumber) return
@@ -230,7 +268,6 @@ export default function OrderTrackingModal({ open, onClose, initialOrderId }) {
                       {trackingData.milestones.map((m, idx) => {
                         const isCompleted = m.state === 'COMPLETED'
                         const isInProgress = m.state === 'IN_PROGRESS'
-                        const isPending = m.state === 'PENDING'
                         const isLast = idx === trackingData.milestones.length - 1
 
                         return (

@@ -1,4 +1,3 @@
-import React from 'react'
 import { X, Ruler } from 'lucide-react'
 
 export default function SizeGuideModal({ isOpen, onClose }) {

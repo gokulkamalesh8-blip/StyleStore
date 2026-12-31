@@ -1,5 +1,5 @@
 // src/context/WishlistContext.jsx
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { api } from '../lib/api'
 import { useAuth } from './AuthContext'
 
@@ -37,31 +37,46 @@ export function WishlistProvider({ children }) {
 
   // On sign-in, merge guest wishlist into account
   useEffect(() => {
-    if (user) {
-      const guestIds = ids
-      if (guestIds && guestIds.length > 0) {
-        api('/api/me/wishlist/merge', {
-          method: 'POST',
-          body: { productIds: guestIds },
-        })
-          .then(mergedIds => {
+    let active = true
+    const syncWishlist = async () => {
+      if (user) {
+        let guestIds
+        try {
+          const stored = localStorage.getItem(LOCAL_STORAGE_KEY)
+          guestIds = stored ? JSON.parse(stored) : []
+        } catch {
+          guestIds = []
+        }
+        if (guestIds && guestIds.length > 0) {
+          try {
+            const mergedIds = await api('/api/me/wishlist/merge', {
+              method: 'POST',
+              body: { productIds: guestIds },
+            })
+            if (!active) return
             setIds(mergedIds)
             localStorage.removeItem(LOCAL_STORAGE_KEY)
-            return api('/api/me/wishlist')
-          })
-          .then(prods => setItems(prods || []))
-          .catch(err => console.warn('Wishlist merge error:', err))
+            const prods = await api('/api/me/wishlist')
+            if (active) setItems(prods || [])
+          } catch (err) {
+            console.warn('Wishlist merge error:', err)
+          }
+        } else {
+          await loadServerWishlist()
+        }
       } else {
-        loadServerWishlist()
+        // Guest: load from localStorage
+        try {
+          const stored = localStorage.getItem(LOCAL_STORAGE_KEY)
+          if (active) setIds(stored ? JSON.parse(stored) : [])
+        } catch {
+          if (active) setIds([])
+        }
       }
-    } else {
-      // Guest: load from localStorage
-      try {
-        const stored = localStorage.getItem(LOCAL_STORAGE_KEY)
-        setIds(stored ? JSON.parse(stored) : [])
-      } catch {
-        setIds([])
-      }
+    }
+    syncWishlist()
+    return () => {
+      active = false
     }
   }, [user, loadServerWishlist])
 

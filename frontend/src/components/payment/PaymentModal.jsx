@@ -1,5 +1,5 @@
 // src/components/payment/PaymentModal.jsx
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   X,
@@ -7,8 +7,6 @@ import {
   Smartphone,
   Banknote,
   Building,
-  ShieldCheck,
-  CheckCircle2,
   AlertCircle,
   ArrowRight,
   Lock,
@@ -19,13 +17,12 @@ export default function PaymentModal({ open, order, onClose, onSignIn, onDone })
   const [method, setMethod] = useState('UPI') // 'UPI' | 'CARD' | 'NETBANKING' | 'COD'
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [config, setConfig] = useState(null)
 
   useEffect(() => {
     if (!open) return
-    api('/api/payments/config', { auth: false })
-      .then(setConfig)
-      .catch(err => console.warn('Payment config error:', err))
+    api('/api/payments/config', { auth: false }).catch(err =>
+      console.warn('Payment config error:', err)
+    )
   }, [open])
 
   if (!open || !order) return null
@@ -37,7 +34,7 @@ export default function PaymentModal({ open, order, onClose, onSignIn, onDone })
     try {
       if (method === 'COD') {
         // Cash on Delivery
-        const res = await api('/api/payments/cod', {
+        await api('/api/payments/cod', {
           method: 'POST',
           body: { orderId: order.id },
         })

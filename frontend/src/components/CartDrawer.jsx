@@ -1,5 +1,4 @@
 // src/components/CartDrawer.jsx
-import React from 'react'
 import { X, Trash2, ArrowRight, ShoppingBag, Truck, AlertTriangle } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 

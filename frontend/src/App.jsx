@@ -1,19 +1,11 @@
-﻿import React, { useState, useEffect, useRef, lazy, Suspense } from 'react'
+﻿import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import LandingHero from './components/LandingHero'
+import CollectionsRow from './components/CollectionsRow'
+import FieldhouseShowcase from './components/FieldhouseShowcase'
 import TaglineReveal from './components/TaglineReveal'
-import LandingSections from './components/LandingSections'
-import ProductBrowser from './components/search/ProductBrowser'
 import CookieConsentBanner from './components/CookieConsentBanner'
-import {
-  TermsPage,
-  PrivacyPolicyPage,
-  ShippingReturnsPage,
-  ContactPage,
-  FaqPage,
-  NotFoundPage,
-} from './components/PolicyPages'
 import { ShieldCheck } from 'lucide-react'
 import { useAuth } from './context/AuthContext'
 import { useWishlist } from './context/WishlistContext'
@@ -35,14 +27,33 @@ const PaymentModal = lazy(() => import('./components/payment/PaymentModal'))
 const OrderTrackingModal = lazy(() => import('./components/OrderTrackingModal'))
 const SellerDashboardModal = lazy(() => import('./components/SellerDashboardModal'))
 
+// Code-split secondary routes via React.lazy
+const CollectionPage = lazy(() => import('./pages/CollectionPage'))
+const LookbookPage = lazy(() => import('./pages/LookbookPage'))
+const TermsPage = lazy(() =>
+  import('./components/PolicyPages').then(m => ({ default: m.TermsPage }))
+)
+const PrivacyPolicyPage = lazy(() =>
+  import('./components/PolicyPages').then(m => ({ default: m.PrivacyPolicyPage }))
+)
+const ShippingReturnsPage = lazy(() =>
+  import('./components/PolicyPages').then(m => ({ default: m.ShippingReturnsPage }))
+)
+const ContactPage = lazy(() =>
+  import('./components/PolicyPages').then(m => ({ default: m.ContactPage }))
+)
+const FaqPage = lazy(() => import('./components/PolicyPages').then(m => ({ default: m.FaqPage })))
+const NotFoundPage = lazy(() =>
+  import('./components/PolicyPages').then(m => ({ default: m.NotFoundPage }))
+)
+
+// Code-split below-the-fold storefront sections via React.lazy
+const ProductBrowser = lazy(() => import('./components/search/ProductBrowser'))
+const LandingSections = lazy(() => import('./components/LandingSections'))
+
 export default function App() {
   const { user, loading: authLoading, isAdmin } = useAuth()
-  const {
-    ids: wishlistIds,
-    has: isWishlisted,
-    toggle: toggleWishlist,
-    count: wishlistCount,
-  } = useWishlist()
+  const { has: isWishlisted, toggle: toggleWishlist, count: wishlistCount } = useWishlist()
   const { itemCount: cartCount, add: addToCart, clear: clearCart } = useCart()
 
   const location = useLocation()
@@ -68,6 +79,8 @@ export default function App() {
 
   const [categories, setCategories] = useState([])
   const [products, setProducts] = useState([])
+  const [selectedNavCategory, setSelectedNavCategory] = useState('all')
+  const [navSearchTerm, setNavSearchTerm] = useState('')
 
   // Modal controls
   const [selectedProduct, setSelectedProduct] = useState(null)
@@ -209,6 +222,12 @@ export default function App() {
       {/* Luxury Navigation Bar */}
       <Navbar
         categories={categories}
+        selectedCategory={selectedNavCategory}
+        searchTerm={navSearchTerm}
+        onSearchChange={val => {
+          setNavSearchTerm(val)
+          scrollToCatalog()
+        }}
         cartCount={cartCount}
         onOpenCart={() => setIsCartOpen(true)}
         wishlistCount={wishlistCount}
@@ -222,26 +241,58 @@ export default function App() {
           setTrackingOrderId(null)
           setIsTrackingOpen(true)
         }}
-        onSelectCategory={() => scrollToCatalog()}
+        onSelectCategory={catId => {
+          setSelectedNavCategory(catId)
+          scrollToCatalog()
+        }}
+      />
+
+      <FieldhouseShowcase
+        products={products}
+        onOpenCart={() => setIsCartOpen(true)}
+        onSelectProduct={setSelectedProduct}
       />
 
       {/* Skill-Compliant Hero Section */}
       <LandingHero onShopNow={scrollToCatalog} />
+      <CollectionsRow />
 
       {/* Mandatory Word-by-Word Tagline Reveal */}
       <TaglineReveal />
 
       {/* Main Vault / Product Browser (Search + Filter + Facets) */}
       <main id="catalog" ref={catalogRef}>
-        <ProductBrowser
-          onOpenProduct={product => setSelectedProduct(product)}
-          onToggleWishlist={productId => toggleWishlist(productId)}
-          isWishlisted={productId => isWishlisted(productId)}
-        />
+        <Suspense
+          fallback={
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+              <div className="h-64 rounded-2xl border border-[#1e3a5f]/50 bg-[#111827]/60 flex items-center justify-center text-sm font-mono text-[#94a3b8]">
+                Loading curated catalog...
+              </div>
+            </div>
+          }
+        >
+          <ProductBrowser
+            externalCategoryId={selectedNavCategory === 'all' ? null : Number(selectedNavCategory)}
+            externalSearchTerm={navSearchTerm}
+            onOpenProduct={product => setSelectedProduct(product)}
+            onToggleWishlist={productId => toggleWishlist(productId)}
+            isWishlisted={productId => isWishlisted(productId)}
+          />
+        </Suspense>
       </main>
 
       {/* Benefits, How It Works, Testimonials, FAQ, Concierge Enquiry, Final CTA */}
-      <LandingSections onShopNow={scrollToCatalog} />
+      <Suspense
+        fallback={
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+            <div className="h-40 rounded-2xl border border-[#1e3a5f]/40 bg-[#111827]/40 flex items-center justify-center text-xs font-mono text-[#94a3b8]">
+              Loading atelier showcase...
+            </div>
+          </div>
+        }
+      >
+        <LandingSections onShopNow={scrollToCatalog} />
+      </Suspense>
 
       {/* Product Details Modal */}
       <Suspense fallback={null}>
@@ -530,15 +581,34 @@ export default function App() {
 
   return (
     <>
-      <Routes>
-        <Route path="/" element={storefront} />
-        <Route path="/terms" element={<TermsPage />} />
-        <Route path="/privacy" element={<PrivacyPolicyPage />} />
-        <Route path="/shipping-returns" element={<ShippingReturnsPage />} />
-        <Route path="/contact" element={<ContactPage />} />
-        <Route path="/faq" element={<FaqPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#0a0f1e] text-[#f5f0e8] flex items-center justify-center font-mono text-sm">
+            Loading page...
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/" element={storefront} />
+          <Route
+            path="/lookbook"
+            element={
+              <LookbookPage
+                products={products}
+                onOpenCart={() => setIsCartOpen(true)}
+                onSelectProduct={setSelectedProduct}
+              />
+            }
+          />
+          <Route path="/collections/:slug" element={<CollectionPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/privacy" element={<PrivacyPolicyPage />} />
+          <Route path="/shipping-returns" element={<ShippingReturnsPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/faq" element={<FaqPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </Suspense>
       <CookieConsentBanner />
     </>
   )

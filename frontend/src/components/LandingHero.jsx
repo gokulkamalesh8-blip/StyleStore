@@ -1,16 +1,12 @@
-import React, { useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
+import { useTilt3D } from '../lib/useTilt3D'
 
 /**
- * LandingHero — SKILL.md compliant Hero section
- * - Single primary CTA above the fold (A4)
- * - Left-to-right gradient on heading text only (#FFFFFF -> #9B9B9B) (B5)
- * - Flat deep navy background #0a0f1e, cream #f5f0e8 accents (B4)
- * - Max-width 680px on heading and subheading with meaningful line breaks (B5)
- * - Phosphor ArrowRight icon (B6)
- * - Named text styles from B1 & spacing from B2
+ * LandingHero — SKILL.md compliant Hero section with 3D perspective depth
  */
 export default function LandingHero({ onShopNow }) {
   const heroRef = useRef(null)
+  const { tilt, cardStyle, onMouseMove, onMouseLeave } = useTilt3D({ maxTilt: 5, scale: 1.01 })
 
   useEffect(() => {
     const el = heroRef.current
@@ -89,22 +85,33 @@ export default function LandingHero({ onShopNow }) {
           </button>
         </div>
 
-        {/* One proof signal above the fold */}
-        <div className="mt-16 grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-12 w-full max-w-3xl">
-          {[
-            { value: '1,240', label: 'Curated pieces' },
-            { value: '25', label: 'Verified ateliers' },
-            { value: '4.8 / 5', label: 'Client rating' },
-            { value: '14 days', label: 'Return guarantee' },
-          ].map(stat => (
-            <div
-              key={stat.label}
-              className="rounded-2xl border border-[#1e3a5f] bg-[#111827] p-4 text-center"
-            >
-              <p className="heading-5 text-[#f5f0e8] font-mono">{stat.value}</p>
-              <p className="caption-4 text-[#94a3b8] mt-1">{stat.label}</p>
-            </div>
-          ))}
+        {/* Layered 3D Perspective Stat Cards (shared vanishing point) */}
+        <div
+          style={{ perspective: '1200px' }}
+          onMouseMove={onMouseMove}
+          onMouseLeave={onMouseLeave}
+          className="mt-16 w-full max-w-3xl"
+        >
+          <div style={cardStyle} className="grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-8">
+            {[
+              { value: '1,240', label: 'Curated pieces', z: 14 },
+              { value: '25', label: 'Verified ateliers', z: 24 },
+              { value: '4.8 / 5', label: 'Client rating', z: 24 },
+              { value: '14 days', label: 'Return guarantee', z: 14 },
+            ].map(stat => (
+              <div
+                key={stat.label}
+                style={{
+                  transform: tilt.active ? `translateZ(${stat.z}px)` : 'translateZ(0px)',
+                  transition: 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+                className="rounded-2xl border border-[#1e3a5f] bg-[#111827] p-4 text-center shadow-[0_18px_35px_rgba(0,0,0,0.45)] hover:border-[#c8b88a]/70"
+              >
+                <p className="heading-5 text-[#f5f0e8] font-mono">{stat.value}</p>
+                <p className="caption-4 text-[#94a3b8] mt-1">{stat.label}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </section>

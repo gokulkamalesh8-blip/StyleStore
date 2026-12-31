@@ -1,5 +1,5 @@
 // src/components/AuthLinkHandler.jsx
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 
 export default function AuthLinkHandler({ onSignIn }) {

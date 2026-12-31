@@ -1,5 +1,5 @@
 // src/context/CartContext.jsx
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { api } from '../lib/api'
 import { useAuth } from './AuthContext'
 
@@ -98,22 +98,25 @@ export function CartProvider({ children }) {
 
   // Sync on auth change
   useEffect(() => {
-    if (user) {
-      const guestItems = getGuestCartItems()
-      if (guestItems && guestItems.length > 0) {
-        // Merge guest cart to server
-        const mergePayload = guestItems.map(i => ({
-          productId: i.productId || i.product?.id || i.id,
-          size: i.size || 'M',
-          colour: i.colour || i.color || 'Default',
-          quantity: i.quantity || 1,
-        }))
+    let active = true
+    const syncCart = async () => {
+      if (user) {
+        const guestItems = getGuestCartItems()
+        if (guestItems && guestItems.length > 0) {
+          // Merge guest cart to server
+          const mergePayload = guestItems.map(i => ({
+            productId: i.productId || i.product?.id || i.id,
+            size: i.size || 'M',
+            colour: i.colour || i.color || 'Default',
+            quantity: i.quantity || 1,
+          }))
 
-        api('/api/me/cart/merge', {
-          method: 'POST',
-          body: { items: mergePayload },
-        })
-          .then(res => {
+          try {
+            const res = await api('/api/me/cart/merge', {
+              method: 'POST',
+              body: { items: mergePayload },
+            })
+            if (!active) return
             setCart({
               items: res.cart.items || [],
               itemCount: res.cart.itemCount || 0,
@@ -124,18 +127,22 @@ export function CartProvider({ children }) {
               setNotices(res.notices)
             }
             localStorage.removeItem(GUEST_CART_KEY)
-          })
-          .catch(err => {
+          } catch (err) {
             console.warn('Cart merge error:', err)
-            loadServerCart()
-          })
+            if (active) await loadServerCart()
+          }
+        } else {
+          await loadServerCart()
+        }
       } else {
-        loadServerCart()
+        // Guest
+        const items = getGuestCartItems()
+        if (active) computeGuestCartState(items)
       }
-    } else {
-      // Guest
-      const items = getGuestCartItems()
-      computeGuestCartState(items)
+    }
+    syncCart()
+    return () => {
+      active = false
     }
   }, [user, loadServerCart])
 

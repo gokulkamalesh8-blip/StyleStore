@@ -1,21 +1,18 @@
-import React, { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ShieldCheck } from 'lucide-react'
 
 const STORAGE_KEY = 'stylestore_cookie_consent'
 
 export default function CookieConsentBanner() {
-  const [visible, setVisible] = useState(false)
-  const [analytics, setAnalytics] = useState(true)
-
-  useEffect(() => {
+  const [visible, setVisible] = useState(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (!saved) setVisible(true)
+      return !localStorage.getItem(STORAGE_KEY)
     } catch {
-      // ignore storage errors
+      return false
     }
-  }, [])
+  })
+  const [analytics, setAnalytics] = useState(true)
 
   if (!visible) return null
 

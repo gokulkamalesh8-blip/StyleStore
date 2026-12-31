@@ -1,12 +1,35 @@
-import React from 'react'
+import { useState } from 'react'
 import { CheckCircle2, ArrowRight, FileDown } from 'lucide-react'
-import { API_BASE } from '../lib/api'
+import { useAuth } from '../context/AuthContext'
+import { downloadOrderInvoice } from '../lib/guestOrderToken'
 
 export default function OrderSuccessModal({ order, onClose }) {
+  const { user } = useAuth()
+  const [invoiceError, setInvoiceError] = useState(null)
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false)
+
   if (!order) return null
 
   const orderId = order.id || order.orderId
-  const invoiceUrl = `${API_BASE}/api/orders/${orderId}/invoice`
+
+  const handleDownloadInvoice = async () => {
+    if (!orderId || downloadingInvoice) return
+    setInvoiceError(null)
+    setDownloadingInvoice(true)
+    try {
+      await downloadOrderInvoice(orderId, { isAuthenticated: Boolean(user) })
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        setInvoiceError(
+          'Invoice access denied. Please sign in or use the original checkout session.'
+        )
+      } else {
+        setInvoiceError(err?.message || 'Unable to download invoice. Please try again.')
+      }
+    } finally {
+      setDownloadingInvoice(false)
+    }
+  }
 
   return (
     <div
@@ -60,14 +83,18 @@ export default function OrderSuccessModal({ order, onClose }) {
 
         <div className="space-y-2.5">
           {orderId && (
-            <a
-              href={invoiceUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="w-full py-3 px-6 border border-neutral-700 text-neutral-200 rounded-full font-mono text-xs uppercase tracking-widest hover:border-white hover:text-white transition-colors flex items-center justify-center gap-2"
+            <button
+              type="button"
+              onClick={handleDownloadInvoice}
+              disabled={downloadingInvoice}
+              className="w-full py-3 px-6 border border-neutral-700 text-neutral-200 rounded-full font-mono text-xs uppercase tracking-widest hover:border-white hover:text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              <FileDown className="w-4 h-4" /> Download GST Invoice (PDF)
-            </a>
+              <FileDown className="w-4 h-4" />
+              {downloadingInvoice ? 'Downloading Invoice...' : 'Download GST Invoice (PDF)'}
+            </button>
+          )}
+          {invoiceError && (
+            <p className="text-xs font-mono text-red-400 text-center px-2">{invoiceError}</p>
           )}
           <button
             onClick={onClose}

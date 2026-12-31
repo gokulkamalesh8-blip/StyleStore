@@ -33,20 +33,19 @@ public class OrderTrackingService {
 
     @Transactional(readOnly = true)
     public OrderTrackingResponse getTrackingByOrderIdForUser(Long orderId, com.example.stylestore.security.AppUserDetails me) {
+        return getTrackingByOrderIdForUser(orderId, me, null);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderTrackingResponse getTrackingByOrderIdForUser(Long orderId, com.example.stylestore.security.AppUserDetails me, String guestToken) {
         CustomerOrder order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with ID: " + orderId));
-        boolean isAdmin = me != null && me.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ADMIN".equals(a.getAuthority()));
-        if (order.getUser() != null && !isAdmin) {
-            if (me == null || !order.getUser().getId().equals(me.getId())) {
-                throw new org.springframework.security.access.AccessDeniedException("You do not have permission to view this order's tracking.");
-            }
-        }
+        enforceOrderAccess(order, me, guestToken);
         return buildTrackingResponse(order);
     }
 
     @Transactional(readOnly = true)
-    public OrderTrackingResponse searchTracking(String query) {
+    public OrderTrackingResponse searchTracking(String query, com.example.stylestore.security.AppUserDetails me, String guestToken) {
         if (query == null || query.trim().isBlank()) {
             throw new IllegalArgumentException("Tracking query or Order ID is required");
         }
@@ -61,7 +60,25 @@ public class OrderTrackingService {
                     .orElseThrow(() -> new ResourceNotFoundException("No shipment found matching tracking/order: " + query));
         }
 
+        enforceOrderAccess(order, me, guestToken);
         return buildTrackingResponse(order);
+    }
+
+    private void enforceOrderAccess(CustomerOrder order, com.example.stylestore.security.AppUserDetails me, String guestToken) {
+        boolean isAdmin = me != null && me.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ADMIN".equals(a.getAuthority()));
+        if (isAdmin) {
+            return;
+        }
+        if (order.getUser() != null) {
+            if (me == null || !order.getUser().getId().equals(me.getId())) {
+                throw new org.springframework.security.access.AccessDeniedException("You do not have permission to view this order's tracking.");
+            }
+            return;
+        }
+        if (!com.example.stylestore.security.GuestOrderTokenService.matches(guestToken, order.getGuestAccessTokenHash())) {
+            throw new org.springframework.security.access.AccessDeniedException("Valid guest ownership token is required to view this order's tracking.");
+        }
     }
 
     @Transactional
@@ -215,11 +232,11 @@ public class OrderTrackingService {
                 order.getOrderDate(),
                 order.getDeliveredAt(),
                 order.getCustomerName(),
-                order.getPhoneNumber(),
-                order.getDeliveryAddress(),
+                null,
+                null,
                 order.getTotalAmount(),
                 order.getPaymentStatus() != null ? order.getPaymentStatus() : "PENDING",
-                order.getPaymentMethod() != null ? order.getPaymentMethod() : "COD",
+                null,
                 items,
                 milestones
         );

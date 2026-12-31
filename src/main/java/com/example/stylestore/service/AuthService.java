@@ -6,6 +6,7 @@ import com.example.stylestore.entity.User;
 import com.example.stylestore.exception.ResourceNotFoundException;
 import com.example.stylestore.repository.EmailTokenRepository;
 import com.example.stylestore.repository.UserRepository;
+import com.example.stylestore.security.GuestOrderTokenService;
 import com.example.stylestore.security.JwtTokenProvider;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -47,17 +48,16 @@ public class AuthService {
         user.setEmail(req.email().trim().toLowerCase());
         user.setPassword(passwordEncoder.encode(req.password()));
         user.setRole("ROLE_CUSTOMER");
-        user.setVerified(true); // default true for immediate usability in test / dev
+        user.setVerified(false);
 
         User savedUser = userRepository.save(user);
 
-        // Generate verification token and notify
-        String verifyToken = UUID.randomUUID().toString();
-        emailTokenRepository.save(new EmailToken(savedUser, verifyToken, "VERIFY_EMAIL", 1440));
+        // Generate cryptographically random verification token and store only its SHA-256 hash
+        String verifyToken = GuestOrderTokenService.generateRawToken();
+        emailTokenRepository.save(new EmailToken(savedUser, GuestOrderTokenService.hashToken(verifyToken), "VERIFY_EMAIL", 1440));
         emailService.sendVerificationEmail(savedUser.getEmail(), verifyToken);
 
-        String jwt = jwtTokenProvider.generateToken(savedUser.getId(), savedUser.getEmail(), savedUser.getRole());
-        return new AuthResponse(jwt, new UserSummary(savedUser.getId(), savedUser.getName(), savedUser.getEmail(), savedUser.getRole()));
+        return new AuthResponse(null, new UserSummary(savedUser.getId(), savedUser.getName(), savedUser.getEmail(), savedUser.getRole()));
     }
 
     @Transactional(readOnly = true)
@@ -69,13 +69,21 @@ public class AuthService {
             throw new BadCredentialsException("Invalid email or password");
         }
 
+        if (!user.isVerified()) {
+            throw new BadCredentialsException("Please verify your email address before signing in.");
+        }
+
         String jwt = jwtTokenProvider.generateToken(user.getId(), user.getEmail(), user.getRole());
         return new AuthResponse(jwt, new UserSummary(user.getId(), user.getName(), user.getEmail(), user.getRole()));
     }
 
     @Transactional
     public void verifyEmail(String token) {
-        EmailToken emailToken = emailTokenRepository.findByTokenAndType(token, "VERIFY_EMAIL")
+        if (token == null || token.isBlank()) {
+            throw new ResourceNotFoundException("Invalid or expired verification token");
+        }
+        String tokenHash = GuestOrderTokenService.hashToken(token.trim());
+        EmailToken emailToken = emailTokenRepository.findByTokenAndType(tokenHash, "VERIFY_EMAIL")
                 .orElseThrow(() -> new ResourceNotFoundException("Invalid or expired verification token"));
 
         if (emailToken.isExpired()) {
@@ -86,6 +94,21 @@ public class AuthService {
         user.setVerified(true);
         userRepository.save(user);
         emailTokenRepository.delete(emailToken);
+    }
+
+    @Transactional
+    public void resendVerification(String email) {
+        if (email == null || email.isBlank()) {
+            return;
+        }
+        userRepository.findByEmail(email.trim().toLowerCase()).ifPresent(user -> {
+            if (!user.isVerified()) {
+                emailTokenRepository.deleteByUserIdAndType(user.getId(), "VERIFY_EMAIL");
+                String verifyToken = GuestOrderTokenService.generateRawToken();
+                emailTokenRepository.save(new EmailToken(user, GuestOrderTokenService.hashToken(verifyToken), "VERIFY_EMAIL", 1440));
+                emailService.sendVerificationEmail(user.getEmail(), verifyToken);
+            }
+        });
     }
 
     @Transactional

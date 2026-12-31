@@ -42,6 +42,7 @@ public class SellerController {
     }
 
     @GetMapping("/analytics")
+    @PreAuthorize("hasAnyRole('SELLER', 'ADMIN')")
     public ResponseEntity<SellerAnalyticsDto> getAnalytics(
             @AuthenticationPrincipal AppUserDetails user) {
         return ResponseEntity.ok(sellerService.getSellerAnalytics(requireUserId(user)));
@@ -54,6 +55,7 @@ public class SellerController {
     }
 
     @PostMapping("/products")
+    @PreAuthorize("hasAnyRole('SELLER', 'ADMIN')")
     public ResponseEntity<SellerProductDto> addProduct(
             @AuthenticationPrincipal AppUserDetails user,
             @RequestBody UpsertSellerProductRequest req) {
@@ -61,6 +63,7 @@ public class SellerController {
     }
 
     @PatchMapping("/products/{productId}")
+    @PreAuthorize("hasAnyRole('SELLER', 'ADMIN')")
     public ResponseEntity<SellerProductDto> updatePriceStock(
             @AuthenticationPrincipal AppUserDetails user,
             @PathVariable Long productId,
@@ -69,12 +72,14 @@ public class SellerController {
     }
 
     @GetMapping("/orders")
+    @PreAuthorize("hasAnyRole('SELLER', 'ADMIN')")
     public ResponseEntity<List<SellerOrderItemDto>> getOrders(
             @AuthenticationPrincipal AppUserDetails user) {
         return ResponseEntity.ok(sellerService.getSellerOrders(requireUserId(user)));
     }
 
     @GetMapping("/returns")
+    @PreAuthorize("hasAnyRole('SELLER', 'ADMIN')")
     public ResponseEntity<List<SellerReturnDto>> getReturns(
             @AuthenticationPrincipal AppUserDetails user) {
         return ResponseEntity.ok(sellerService.getSellerReturns(requireUserId(user)));

@@ -58,6 +58,11 @@ public class Product {
     @JsonIgnoreProperties("product")
     private List<ProductVariant> variants = new ArrayList<>();
 
+    @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    @JsonIgnoreProperties("product")
+    private List<ProductImage> images = new ArrayList<>();
+
     @Column(name = "created_at", columnDefinition = "DATETIME", updatable = false)
     private LocalDateTime createdAt;
 
@@ -175,6 +180,19 @@ public class Product {
     public void removeVariant(ProductVariant variant) {
         variants.remove(variant);
         variant.setProduct(null);
+    }
+
+    public List<ProductImage> getImages() {
+        return images;
+    }
+
+    public void setImages(List<ProductImage> images) {
+        this.images = images;
+    }
+
+    public void addImage(ProductImage image) {
+        images.add(image);
+        image.setProduct(this);
     }
 
     public LocalDateTime getCreatedAt() {

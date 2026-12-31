@@ -1,6 +1,8 @@
+export const FALLBACK_IMAGE = '/images/default-garment.svg'
+
 /**
  * Responsive image helper with lazy loading, async decoding, and
- * automatic WebP / multi-width srcSet generation for Cloudinary CDN URLs.
+ * automatic WebP / multi-width srcSet generation for Cloudinary & Unsplash URLs.
  */
 export function getResponsiveImageProps(
   url,
@@ -8,7 +10,7 @@ export function getResponsiveImageProps(
 ) {
   if (!url || typeof url !== 'string') {
     return {
-      src: '/images/default-garment.svg',
+      src: FALLBACK_IMAGE,
       loading: 'lazy',
       decoding: 'async',
     }
@@ -23,6 +25,22 @@ export function getResponsiveImageProps(
     const fallback = url.replace('/image/upload/', '/image/upload/f_webp,q_auto,w_800/')
     return {
       src: fallback,
+      srcSet,
+      sizes,
+      loading: 'lazy',
+      decoding: 'async',
+    }
+  }
+
+  // Generate WebP + multi-width srcSet for Unsplash fashion photography
+  if (url.includes('images.unsplash.com/')) {
+    const base = url.split('?')[0]
+    const widths = [400, 800, 1200]
+    const srcSet = widths
+      .map(w => `${base}?auto=format&fit=crop&fm=webp&w=${w}&q=80 ${w}w`)
+      .join(', ')
+    return {
+      src: `${base}?auto=format&fit=crop&fm=webp&w=800&q=80`,
       srcSet,
       sizes,
       loading: 'lazy',

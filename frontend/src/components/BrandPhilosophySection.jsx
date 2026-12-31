@@ -1,4 +1,3 @@
-import React from 'react'
 import { Feather, ShieldCheck, Leaf, Compass } from 'lucide-react'
 
 export default function BrandPhilosophySection() {
